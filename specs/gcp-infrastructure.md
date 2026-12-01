@@ -3,7 +3,7 @@
 What `lolay/infrastructure` sets up in the `lolay-agents` GCP project for the runners
 in [gcp.md](gcp.md), and what it leaves to this repo. Written 2026-11-05 as the brief
 for the Terraform, and updated the same day to match what was applied
-(`lolay/infrastructure`, `stacks/gcp/agents`). Terraform is the source of truth; this
+(`lolay/infrastructure`, `stacks/lolay/gcp/agents`). Terraform is the source of truth; this
 page says what agent-images expects from it.
 
 ## What this is for

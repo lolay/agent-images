@@ -2,7 +2,7 @@
 
 Status: **m1 (`linux`) done, 2026-11-05**: sessions run on Cloud Run, tested twice
 ([m1 results](#m1-results)). Written 2026-11-04; the foundation is applied
-(`lolay/infrastructure`, `stacks/gcp/agents`). **m2 done, 2026-11-06**: `gis`
+(`lolay/infrastructure`, `stacks/lolay/gcp/agents`). **m2 done, 2026-11-06**: `gis`
 ([m2 `gis` results](#m2-gis-results)) and `android`, a Compute Engine VM per
 session ([m2 `android` results](#m2-android-results)). **m3 done, 2026-11-14**:
 `linux-gpu` and `3d-gpu` on the RTX PRO 6000 (Google granted 2 and denied the L4,
