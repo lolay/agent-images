@@ -6,7 +6,8 @@ resolve needs Docker and the archive).
 
 The fakes are safe from install-toolset.sh's Homebrew-first PATH (AGENTS.md,
 "Test fakes"): apt-prepare.sh only sources its helpers, which change no PATH,
-Homebrew ships neither apt-get nor dpkg-deb, and apt-pins.sh is run by path, from beside it."""
+so the fake apt-get and dpkg-deb stay first, and apt-pins.sh is run by path,
+from beside it."""
 
 import re
 import shutil
@@ -211,9 +212,10 @@ echo "sleep $1" >>"$CALLS"
                  "dpkg-deb -x ca-certificates_1.0_all.deb"]
 
     def status(self):
-        """Each installed package and its version (the fake's: where it came from)."""
+        """Each install of a package and its version (the fake's: where it came
+        from), in order: a package installed twice is listed twice."""
         text = (self.root / "var/lib/dpkg/status").read_text()
-        return dict(re.findall(r"^Package: (\S+)\nVersion: (\S+)$", text, re.M))
+        return re.findall(r"^Package: (\S+)\nVersion: (\S+)$", text, re.M)
 
     def assert_bootstrap_gone(self):
         self.assertFalse((self.root / "etc/apt/apt.conf.d/45agent-bootstrap-ca").exists())
@@ -262,10 +264,10 @@ echo "sleep $1" >>"$CALLS"
         # couldn't install. So the build's packages are all the snapshot's, and
         # the simulation's state is the stock image's, as the build's is.
         self.build()
-        self.assertEqual(self.status(), {"sudo": "snapshot", "ca-certificates": "snapshot", "curl": "snapshot"})
+        self.assertEqual(self.status(), [("sudo", "snapshot"), ("ca-certificates", "snapshot"), ("curl", "snapshot")])
         self.simulate()
         self.assertIn("status bash ", self.call_log())
-        self.assertEqual(self.status(), {})
+        self.assertEqual(self.status(), [])
 
     def test_the_bootstrap_certificates_reach_the_snapshot_and_then_go(self):
         # The snapshot and the pins' snapshots are HTTPS: their update reads
@@ -294,7 +296,11 @@ echo "sleep $1" >>"$CALLS"
 
     def test_the_packages_must_include_ca_certificates(self):
         # The install is what keeps CA certificates once the bootstrap's go.
-        for args in (["sudo", "curl"], ["--simulate", "sudo", "curl"]):
+        # A pinned entry counts (apt_list gives name=version); a longer name doesn't.
+        listing = self.tmp / "pinned.txt"
+        listing.write_text("sudo\nca-certificates=20240203  # pinned: https://example.com/1\ncurl\n")
+        self.assertEqual(self.run_prepare("--list", str(listing), APT_SNAPSHOT=SNAPSHOT).returncode, 0)
+        for args in (["sudo", "curl"], ["--simulate", "sudo", "curl"], ["sudo", "ca-certificates-java"]):
             with self.subTest(args):
                 env = {} if args[0] == "--simulate" else {"APT_SNAPSHOT": SNAPSHOT}
                 result = self.run_prepare(*args, **env)

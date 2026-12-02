@@ -83,8 +83,12 @@ elif [[ "${1:-}" == --list ]]; then
 fi
 (($# > 0)) || usage
 [[ "$1" != -* ]] || usage
-[[ " $* " == *" ca-certificates "* ]] ||
-	die "no ca-certificates in the packages: the bootstrap's certificates go when this ends, so the install has to put them in"
+# A pinned entry counts: a list's pin reads as name=version.
+has_ca=false
+for package in "$@"; do
+	[[ "${package%%=*}" != ca-certificates ]] || has_ca=true
+done
+$has_ca || die "no ca-certificates in the packages: the bootstrap's certificates go when this ends, so the install has to put them in"
 if $simulate; then
 	[[ -z "${APT_SNAPSHOT:-}" ]] || die "--simulate reads today's archive; APT_SNAPSHOT is the build's"
 else
@@ -111,7 +115,8 @@ step() {
 }
 
 # bootstrap_ca: step 2's certificates, from ca-certificates' package unpacked
-# in $bootstrap. Sandbox::User=root: $bootstrap is root's, and apt checks the
+# in $bootstrap. Every command's failure is returned: the simulation runs it
+# under `!` (step), where errexit is off. Sandbox::User=root: $bootstrap is root's, and apt checks the
 # package's hash against the signed index either way. apt's https method runs as
 # _apt, so the bundle and its directory are world-readable.
 bootstrap_ca() {
@@ -128,9 +133,9 @@ bootstrap_ca() {
 		echo "no certificates in ${debs[0]##*/}" >&2
 		return 1
 	}
-	cat "${certs[@]}" >"$bootstrap/ca.crt"
-	chmod 755 "$bootstrap"
-	chmod 644 "$bootstrap/ca.crt"
+	cat "${certs[@]}" >"$bootstrap/ca.crt" || return
+	chmod 755 "$bootstrap" || return
+	chmod 644 "$bootstrap/ca.crt" || return
 	printf 'Acquire::https::CAInfo "%s";\n' "$bootstrap/ca.crt" >"$ca_conf"
 }
 
