@@ -5,7 +5,8 @@
 
 # The rest of the session tools are in core/Brewfile, shared with macOS. These
 # are the ones the system side needs before Homebrew is on PATH: Homebrew's
-# installer (git, curl), the hooks and image scripts (jq), and archives.
+# installer (git, curl), the hooks and image scripts (jq; sessions get Homebrew's
+# newer jq first on PATH, core/Brewfile), and archives.
 ca-certificates
 curl
 git

@@ -12,11 +12,12 @@ brew "gh"
 brew "ripgrep"
 brew "sops"
 brew "tmux"
-# On Linux, git and jq come from Ubuntu's archive (core/packages.txt): Homebrew's
-# installer needs git, and the hooks and image scripts call jq before Homebrew is
-# on PATH.
+# On Linux, git comes from Ubuntu's archive (core/packages.txt): Homebrew's
+# installer needs it. jq is in both on Linux: apt's /usr/bin/jq for the hooks and
+# image scripts that run before Homebrew is on PATH, and this one, first on PATH,
+# for sessions, since Ubuntu 24.04's archive is stuck at 1.7.1.
 brew "git" if OS.mac?
-brew "jq" if OS.mac?
+brew "jq"
 
 # Lint.
 brew "actionlint"
