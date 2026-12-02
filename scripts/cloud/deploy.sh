@@ -118,9 +118,9 @@ smoke_log() {
 	for _ in 1 2 3 4 5 6; do
 		lines="$(gcloud logging read "$filter" --project "$PROJECT_ID" --order asc --limit 300 \
 			--format 'value(textPayload)' 2>&1)" || {
-			log "$execution: can't read its log here ($lines); run: gcloud logging read '$filter' --project $PROJECT_ID --order asc"
-			return 0
-		}
+				log "$execution: can't read its log here ($lines); run: gcloud logging read '$filter' --project $PROJECT_ID --order asc"
+				return 0
+			}
 		[[ -z "$lines" ]] || break
 		sleep "$DEPLOY_LOG_WAIT_SEC"
 	done

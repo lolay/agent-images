@@ -42,9 +42,9 @@ PY
 mkdir -p images && mv img*.png images/
 colmap feature_extractor --database_path db.db --image_path images \
 	--FeatureExtraction.use_gpu 1 >colmap.log 2>&1 || {
-	tail -n 20 colmap.log
-	exit 1
-}
+		tail -n 20 colmap.log
+		exit 1
+	}
 if grep -qiE 'Switch from CUDA to OpenGL|no CUDA-capable device|Shader not supported' colmap.log; then
 	grep -iE 'CUDA|OpenGL|Shader' colmap.log
 	exit 1
