@@ -447,7 +447,8 @@ Steps for [gcp.md](gcp.md) m2, ahead of `gis` and `android`:
 - s3 (done): add `native`; drop `android` from `linux` and move the SDK into the toolset's
   `install.sh`; move session tools to the `core` Brewfile on Linux and the Mac. On
   Linux, git and jq stay in apt: Homebrew's installer needs git, and the hooks call
-  jq before Homebrew is on PATH. The Mac gains actionlint and shellcheck from the
+  jq before Homebrew is on PATH (jq has since come from Homebrew too, first on PATH
+  for sessions: the core row). The Mac gains actionlint and shellcheck from the
   shared list. `browser` now carries Playwright's whole Chromium list: it had
   left out what `android` also installs, so dropping `android` from `linux` dropped
   libnss3 and seven others. Checked by a headless Chromium screenshot in the image.

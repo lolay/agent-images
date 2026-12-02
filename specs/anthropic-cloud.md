@@ -148,7 +148,7 @@ Everything from Ubuntu's archive is the same on both, since both are Ubuntu 24.0
 | Native headers | OpenSSL, zlib, libffi, SQLite, bzip2, xz, readline | The same, plus libpq |
 | git | 2.43 (Ubuntu) | The same (Ubuntu) |
 | gh | 2.89 | 2.103 |
-| jq | 1.7 (Ubuntu) | The same (Ubuntu) |
+| jq | 1.7 (Ubuntu) | 1.8 (Homebrew, first on PATH); Ubuntu's 1.7 stays at `/usr/bin/jq` |
 | ripgrep | 14.1 | 15.2 |
 | tmux | 3.4 | 3.8 |
 | age | 1.1 | 1.3 |
