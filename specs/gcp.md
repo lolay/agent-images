@@ -389,21 +389,27 @@ local `make cloud-build` against a candidate lock (a release pin only takes effe
 through the lock, since `bake-args` overrides it with the lock's value): that file
 is never committed. apt's snapshot makes the apt layer reproducible, old versions
 included, which plain `pkg=version` can't promise because Ubuntu's update pockets
-keep only the newest. One install isn't held: snapshot.ubuntu.com is HTTPS only and
-the stock `ubuntu:24.04` image has no CA certificates, so the base first installs
-`ca-certificates` (and, on plain Ubuntu, its `openssl`) from today's archive, then
-sets the snapshot. The runner stage drops the setting, so a session's own apt
-reads today's archive.
+keep only the newest. snapshot.ubuntu.com is HTTPS only and the stock `ubuntu:24.04`
+image has no CA certificates, so the base first downloads today's `ca-certificates`
+package (plain HTTP, its hash checked against the signed index) and unpacks its
+certificates to a temporary directory for apt's https to read
+(`Acquire::https::CAInfo`), then sets the snapshot. It installs nothing from today's
+archive: it used to install `ca-certificates`, whose `openssl` brought
+`libssl3t64` at today's version, and once Ubuntu shipped a newer one than the
+snapshot's, the snapshot's `libssl-dev` (which needs its own `libssl3t64` exactly)
+couldn't install. `ca-certificates` itself comes from the snapshot with the base's
+packages, and the bootstrap's certificates go when that install ends. The runner
+stage drops the snapshot setting, so a session's own apt reads today's archive.
 
 That bootstrap is one script, `images/cloud/base/apt-prepare.sh`, which the base
 layer runs and the resolve simulates (r5.f13, option a; owner, issue #138), so the
 lock resolves what the build installs: the build's apt settings
-(`apt-build.conf`), `apt_update`, `ca-certificates` from today's archive, the
-snapshot (the build only), the pins (`apt-pins.sh install`), `apt_update`, then
-the install. The resolve runs it with `--simulate` in a stock container, which
-installs `ca-certificates` too, with or without pins, and simulates against the
-package state saved before that install, so the lock still lists it as the build
-installs it. Every install takes `apt_install_options` from
+(`apt-build.conf`), `apt_update`, the bootstrap certificates, the snapshot (the
+build only), the pins (`apt-pins.sh install`), `apt_update`, then the install, whose
+packages must include `ca-certificates`. The resolve runs it with `--simulate` in a
+stock container, bootstrap included, with or without pins; since the bootstrap
+installs nothing, the simulation starts from the stock image's package state, as
+the build's install does. Every install takes `apt_install_options` from
 `images/toolsets/install-toolset.sh` (`-y --no-install-recommends
 --allow-downgrades`), the options every toolset layer's install takes too, the
 simulation's included: with `-y`, apt refuses a downgrade that
@@ -433,8 +439,8 @@ lock, so name a snapshot no newer than its `apt-snapshot` line (a pin back to a
 replaced version always is). The same pin on a package in two lists (`curl`, in the base's and
 core's) counts once; two pins that differ fail the build.
 Priority 1001 and `--allow-downgrades` on every package list's install let a pin
-sit below what's installed (`openssl`, which `ca-certificates` brought in from
-today's archive). The runner stage removes both files with the other apt settings.
+sit below what's installed (a package in the stock image, or one an earlier layer
+installed). The runner stage removes both files with the other apt settings.
 The resolve adds the same source in its container, through the same
 `apt-prepare.sh` (above). The VM images (android) take each `install.sh`'s default
 and have no lock (m5, D2).
