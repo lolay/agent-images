@@ -326,7 +326,7 @@ brew nbytes 0.1.5
 brew ncurses 6.6
 brew node 26.14.0
 brew openldap 2.7.2
-brew openssl@4 4.1.0
+brew openssl@4 4.1.1
 brew pcre2 10.49
 brew pnpm 12.25.1
 brew pre-commit 4.7.0_2
@@ -354,4 +354,4 @@ brew zstd 1.6.0
 claude - 2.1.334
 release tflint v0.66.0
 rust - 1.100.1
-terraform - 1.17.2
+terraform - 1.17.3
