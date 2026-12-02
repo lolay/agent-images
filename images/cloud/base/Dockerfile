@@ -21,9 +21,10 @@ FROM ${BASE_IMAGE} AS base
 # sequence that gets it there, the one the lock's resolve simulates: the build's
 # apt settings (apt-build.conf, so a part of the archive that fails to download
 # fails this layer and every toolset's rather than leaving its packages out),
-# ca-certificates from today's archive (snapshot.ubuntu.com is HTTPS only), the
-# snapshot, the pins, then packages.txt, what the base needs before any toolset
-# (sudo, and curl for Homebrew's installer).
+# CA certificates unpacked from today's ca-certificates package for this layer
+# alone, not installed (snapshot.ubuntu.com is HTTPS only), the snapshot, the
+# pins, then packages.txt, what the base needs before any toolset (sudo,
+# ca-certificates from the snapshot, and curl for Homebrew's installer).
 # APT_PINS is the pins that name their own snapshot, which lock.sh bake-args
 # reads from the type's package lists: apt-pins.sh adds each snapshot as a
 # source and makes the pinned version the candidate for that package alone,
