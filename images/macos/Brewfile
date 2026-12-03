@@ -2,8 +2,8 @@
 # images/toolsets/core/Brewfile (staged as Brewfile.core), which every image
 # shares. No versions on purpose: each build installs the current release, and a
 # version gets pinned only when a release breaks something (see "Track the
-# latest" in specs/design.md). README.md records what was current at the last
-# lookup.
+# latest" in specs/design.md). docs/versions.md records what was current at the
+# last lookup.
 #
 # Every tap listed here is trusted by install-packages.sh before the bundle runs.
 

@@ -22,9 +22,9 @@ The differences, side by side. Each section below has the detail and the source.
 | Root, apt, Docker | Yes | Yes | No |
 | Display | Per command (`xvfb-run`) | Xvfb at `:99`, started by the first shell | Xvfb at `:99`, started before the session |
 | Cold start | About 12 s | About 12 s from the cache; 2:45 to 3:55 while it builds | About 55 s |
-| Cache rebuild | n/a | After the environment's setup script or allowed hosts change, or about weekly; not when the repo's `setup.sh` changes | Nightly image build in CI |
+| Cache rebuild | n/a | After the environment's setup script or allowed hosts change, or about weekly; not when the repo's `setup.sh` changes | Weekly image build in CI (Sunday) |
 | Compute cost | None beyond the plan | None beyond the plan | About $0.37 an hour per session |
-| Toolchains | Set by Anthropic: Node 22, Go 1.24, Python 3.13 | Latest at the cache build | Latest at the nightly build |
+| Toolchains | Set by Anthropic: Node 22, Go 1.24, Python 3.13 | Latest at the cache build | Latest at the weekly build (locked where the lock pins) |
 | Other runtimes | Ruby, PHP, Bun, Maven, Gradle, Nix, Chrome, Postgres, Redis | The same as `cloud_default` | No |
 | Lolay session tools | About half of `core` | All of `core`, `proto`, `terraform` | All of `core`, `proto`, `terraform` |
 | Egress | Anthropic's proxy: allowlist, re-terminated TLS | The same | Direct, through Cloud NAT |
@@ -136,7 +136,7 @@ beyond the plan on Anthropic's VM.
 
 Anthropic's column is what this session's VM reports. The `agent-linux` column is
 what a build installs today, measured by running agent-linux's toolsets on the same
-VM (below); the deployed image is the last nightly's, so it can be a day behind.
+VM (below); the deployed image is the last weekly's or push's, so it can be a week behind.
 Everything from Ubuntu's archive is the same on both, since both are Ubuntu 24.04.
 
 | Tool | Anthropic `cloud_default` | `agent-linux` |

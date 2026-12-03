@@ -79,8 +79,10 @@ readonly api="${GITHUB_API_URL:-https://api.github.com}"
 # GitHub's limit is 256; a longer title is cut.
 readonly title_max=256
 # The attempts a lock pull request's cloud-build run gets, the first included.
-# Hourly runs space them an hour apart, which rides out an upstream outage
-# (snapshot.ubuntu.com, 2026-11-11) without rebuilding a broken candidate all day.
+# A retry runs only when a watch run does, so the attempts are spaced by the
+# schedule (an hour apart under the old hourly run, which rode out an upstream
+# outage, snapshot.ubuntu.com 2026-11-11; the weekly run alone gives a week). A
+# dispatch retries sooner.
 readonly retry_max=4
 
 die() {

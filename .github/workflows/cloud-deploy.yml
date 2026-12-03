@@ -15,10 +15,11 @@ on:
   # (specs/gcp.md, "Rebuild cadence"). plan maps the cron string to the class,
   # so keep these strings in step with its case statement.
   schedule:
-    # nightly: linux and the orchestrator, after the weekday's Claude releases
+    # nightly: the orchestrator (the newest Claude, no lock) and any type whose
+    # REBUILD is nightly (none today), after the weekday's Claude releases
     - cron: "7 4 * * 2-6"
       timezone: "America/Los_Angeles"
-    # weekly: gis and android, the slow, costly builds
+    # weekly: every runner type, the slow, costly builds
     - cron: "37 5 * * 0"
       timezone: "America/Los_Angeles"
   workflow_dispatch:

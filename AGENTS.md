@@ -97,3 +97,22 @@ A test of a rule every runner type follows reads every type (`infra/gcp/*.env`,
 `images/cloud/*/Dockerfile`, and every script a Dockerfile runs), never one named
 type, so a new type is covered the day it lands. r3.f14's guard missed the 3d-gpu
 builder stage (r4.f1), and only linux-gpu's env file was deployed in a test (r4.f2).
+
+## Docs
+
+Ladder: `README.md` -> `runbooks/README.md`, `specs/README.md`, `docs/versions.md`,
+`Makefile.md`, `tests/sessions/README.md` -> each runbook, spec and session test. The
+README is one screen; a rung gives each child a one-line gist and a link, never a copy.
+
+| When you | Update |
+| --- | --- |
+| Add, rename or retire a runner type, or change its backend, root or status | `README.md`'s types table, `specs/image-toolsets.md` "What each type has", `tests/sessions/README.md` |
+| Change a Mac, host runner or Linux box setup, run, restart or recovery step | its runbook in `runbooks/` |
+| Add, rename or remove a make target, or a `.env` or `vms/*.env` setting | `Makefile.md`, and every runbook that runs or sets it |
+| Change where a component's version is set, or record a new lookup | `docs/versions.md` |
+| Add a spec, or change a spec's status line | `specs/README.md` |
+| Add a runbook | `runbooks/README.md` |
+| Add a top-level directory a reader would open | `README.md`'s "Where to go next", and a landing README in the directory |
+
+Shell blocks in `README.md` and `runbooks/` are fenced `fish`, since that's the shell
+they're pasted into; scripts, the Makefile and CI stay bash.

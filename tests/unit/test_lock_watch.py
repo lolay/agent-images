@@ -251,13 +251,24 @@ class Base(unittest.TestCase):
 
 class TypesTests(Base):
     def test_classes(self):
-        expected = {"nightly": "linux\n", "weekly": "3d-gpu\ngis\nlinux-gpu\n",
+        # linux moved to weekly, so no type is nightly today; the nightly class
+        # is tested below with a type that opts in.
+        expected = {"weekly": "3d-gpu\ngis\nlinux\nlinux-gpu\n",
                     "all": "3d-gpu\ngis\nlinux\nlinux-gpu\n"}
         for class_, types in expected.items():
             with self.subTest(class_):
                 result = self.run_watch("types", class_)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, types, "android is a VM type and has no lock")
+
+    def test_a_type_opts_back_into_nightly_with_its_env_file_alone(self):
+        env_dir = self.tmp / "gcp"
+        shutil.copytree(REPO / "infra/gcp", env_dir)
+        env_file = env_dir / "linux.env"
+        env_file.write_text(re.sub(r"^REBUILD=.*$", "REBUILD=nightly", env_file.read_text(), flags=re.M))
+        env = {"AGENT_GCP_ENV_DIR": str(env_dir)}
+        self.assertEqual(self.run_watch("types", "nightly", env=env).stdout, "linux\n")
+        self.assertEqual(self.run_watch("types", "weekly", env=env).stdout, "3d-gpu\ngis\nlinux-gpu\n")
 
     def test_unknown_class(self):
         result = self.run_watch("types", "hourly")
@@ -430,6 +441,10 @@ class ResolveTests(Base):
         self.repo = self.tmp / "repo"
         for name in ("infra/gcp", "scripts/cloud", "hooks/gcp"):
             shutil.copytree(REPO / name, self.repo / name)
+        # Nothing in production is nightly now, so make linux the type outside the
+        # weekly class that these tests leave alone.
+        linux_env = self.repo / "infra/gcp/linux.env"
+        linux_env.write_text(re.sub(r"^REBUILD=.*$", "REBUILD=nightly", linux_env.read_text(), flags=re.M))
         # lock-watch.sh runs the lock.sh beside it.
         executable(self.repo / "scripts/cloud/lock.sh", FAKE_LOCK_SH)
         self.script = self.repo / "scripts/cloud/lock-watch.sh"
@@ -1166,9 +1181,38 @@ class WorkflowTests(unittest.TestCase):
     def test_the_weekly_schedule_is_the_one_the_class_step_reads(self):
         watch = (REPO / ".github/workflows/lock-watch.yml").read_text()
         crons = [line.split('"')[1] for line in watch.splitlines() if line.strip().startswith("- cron:")]
-        self.assertEqual(crons, ["17 8-22 * * *", "47 4 * * 0"])
-        self.assertIn(f'WEEKLY: "{crons[1]}"', watch)
-        self.assertEqual(watch.count("timezone: America/Los_Angeles"), 2)
+        # No hourly cron: a nightly type has to add its own (and a branch in the
+        # class step), so linux's hourly lock pull requests don't come back by a
+        # stray schedule.
+        self.assertEqual(crons, ["47 4 * * 0"])
+        self.assertIn(f'WEEKLY: "{crons[0]}"', watch)
+        self.assertEqual(watch.count("timezone: America/Los_Angeles"), 1)
+
+    def class_step(self, **env):
+        # Run the workflow's own Class step, so a change to its script is tested.
+        watch = (REPO / ".github/workflows/lock-watch.yml").read_text()
+        script = re.search(r"- name: Class\n(?:.*\n)*?        run: \|\n((?:          .*\n)+)", watch).group(1)
+        output = Path(tempfile.mkdtemp()) / "github-output"
+        output.write_text("")
+        self.addCleanup(shutil.rmtree, output.parent, True)
+        settings = {**os.environ, "WEEKLY": "47 4 * * 0", "GITHUB_OUTPUT": str(output),
+                    "EVENT": "schedule", "SCHEDULE": "", "INPUT": "", **env}
+        result = subprocess.run(["bash", "-c", script], env=settings, capture_output=True, text=True, timeout=30)
+        return result, output.read_text()
+
+    def test_the_class_step_maps_the_weekly_schedule_and_a_dispatch(self):
+        result, output = self.class_step(SCHEDULE="47 4 * * 0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output, "class=all\n")
+        result, output = self.class_step(EVENT="workflow_dispatch", INPUT="weekly")
+        self.assertEqual(output, "class=weekly\n")
+
+    def test_a_schedule_the_class_step_does_not_know_fails(self):
+        # An old hourly cron would otherwise silently resolve a class.
+        result, output = self.class_step(SCHEDULE="17 8-22 * * *")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no lock class for schedule", result.stdout + result.stderr)
+        self.assertEqual(output, "", "no class is written")
 
 
 if __name__ == "__main__":

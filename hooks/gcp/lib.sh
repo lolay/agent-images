@@ -173,11 +173,11 @@ gcp_check_type() {
 # and a compute VM's runner-env metadata (hooks/gcp/spawn-runner). A key the env
 # file doesn't set is left out, so claude.sh's default applies; set but empty
 # means "never". A nightly Cloud Run type runs the Claude Code its lock baked in
-# (CLAUDE_UPGRADE=false): the watch moves it within the hour, so a session
-# updating itself would only run something nothing smoked (specs/gcp.md, m5,
-# D6). A weekly type keeps updating itself at start, and so does a compute type
-# whatever its class: the watch locks only Cloud Run types, so its Claude is
-# whatever its last Packer build got (r3.f9).
+# (CLAUDE_UPGRADE=false): the watch moves the lock, so a session updating
+# itself would only run something nothing smoked (specs/gcp.md, m5, D6). No
+# type is nightly today. A weekly type updates itself at start, and so does a
+# compute type whatever its class: the watch locks only Cloud Run types, so its
+# Claude is whatever its last Packer build got (r3.f9).
 gcp_runner_settings() {
 	local key
 	for key in EXIT_IF_UNUSED_MIN RELEASE_IDLE_SESSION_MIN KILL_SESSION_AFTER_MIN; do

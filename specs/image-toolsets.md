@@ -111,7 +111,7 @@ Two patterns fall out of this:
 
 ### What each type has
 
-Built from the lists above; versions are in the README. The Cloud Run types (`BACKEND=run`
+Built from the lists above; versions are in [docs/versions.md](../docs/versions.md). The Cloud Run types (`BACKEND=run`
 in `infra/gcp`; `make cloud-targets`) build at their lock's versions
 ([gcp.md](gcp.md#the-lock), "The lock"), which the lock watch moves; the VM images take the
 newest stable at build time.
