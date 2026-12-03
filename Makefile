@@ -171,7 +171,7 @@ else
 endif
 
 host-setup: ## Linux: set up this host (KVM nesting, LXD with a ZFS pool, claude, lingering)
-	@[ "$(HOST_OS)" = "Linux" ] || { printf 'make host-setup is for the Linux host; see README for macOS\n' >&2; exit 1; }
+	@[ "$(HOST_OS)" = "Linux" ] || { printf 'make host-setup is for the Linux host; see runbooks/mac-host.md for macOS\n' >&2; exit 1; }
 	scripts/linux/host-setup.sh
 
 build: ## Build the image: macOS on the newest Xcode image for this host's macOS; Linux via LXD

@@ -1,0 +1,19 @@
+# Specs
+
+Why the runners and images are built the way they are. Start with
+[design.md](design.md) for the Mac, or [gcp.md](gcp.md) for the cloud.
+
+| Spec | Status | What it covers |
+| --- | --- | --- |
+| [design.md](design.md) | Running | The Mac runners: goals, constraints, the image, the orchestrator, and the decisions behind each |
+| [linux.md](linux.md) | Built, not yet run on hardware | Android on an x86_64 Linux box with LXD, and the hardware to buy |
+| [gcp.md](gcp.md) | m1 to m3 done | The GCP backend: Cloud Run types, GPU types, Android on Compute Engine, the image pipeline and the lock |
+| [gcp-infrastructure.md](gcp-infrastructure.md) | Applied | What `lolay/infrastructure` sets up in GCP for the runners, and what it leaves to this repo |
+| [image-toolsets.md](image-toolsets.md) | Proposal, since implemented (`images/toolsets`) | How each Linux-based type picks its tools, and what each type has |
+| [anthropic-cloud.md](anthropic-cloud.md) | Measured 2026-11-06 | `linux` against Anthropic's default cloud environment: hardware, cold start, cost, tools |
+| [claude-releases.md](claude-releases.md) | Research | How often Claude Code ships, and how fresh the images need to be |
+| [secrets.md](secrets.md) | Deferred | Why sessions get no secrets, and the designs to pick from if they need some |
+| [cursor.md](cursor.md) | Documented, not implemented | Running Cursor's agent instead of Claude, and where to restart if it comes back |
+
+Reviews of `main` are logged in [reviews/](reviews/README.md). [handoffs/](handoffs/)
+holds milestone handoffs and work in flight.

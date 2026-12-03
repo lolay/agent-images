@@ -44,8 +44,8 @@ COPY = re.compile(r"(?<![\w-])(" + "|".join(TOOL_NAMES) + r")(?![\w-])[^\w\n]*"
 # handoffs.
 NOT_COPIES = re.compile(r"^(scripts/ci/tools\.env|images/cloud/[^/]+/versions\.lock|specs/(reviews|handoffs)/.*"
                         r"|tests/unit/test_ci_tools\.py)$")
-# And README's record of what the Linux images held at a dated lookup, which
-# the toolsets set (newest stable at build time), not CI.
+# And docs/versions.md's record of what the Linux images held at a dated lookup,
+# which the toolsets set (newest stable at build time), not CI.
 NOT_COPY_LINES = re.compile(r"^\| Linux toolchains \|")
 
 
@@ -164,7 +164,7 @@ class CopyTests(unittest.TestCase):
                 continue
             for match in COPY.finditer(text):
                 start = text.rfind("\n", 0, match.start()) + 1
-                if name == "README.md" and NOT_COPY_LINES.match(text[start:]):
+                if name == "docs/versions.md" and NOT_COPY_LINES.match(text[start:]):
                     continue
                 # The doctor's Packer floor is the macOS template's, checked
                 # equal to it below, not a copy of CI's version.
@@ -195,10 +195,10 @@ class CopyTests(unittest.TestCase):
         self.assertIsNotNone(found, "triage.yaml's build profile has no Packer version check")
         self.assertEqual(found.group(1), ">=" + macos_packer_floor())
 
-    def test_readme_exemption_is_only_the_image_record(self):
+    def test_versions_doc_exemption_is_only_the_image_record(self):
         # The one line exempted still names the tools, so the exemption isn't
-        # hiding nothing, and README's other rows are checked.
-        lines = [line for line in (REPO / "README.md").read_text().splitlines() if NOT_COPY_LINES.match(line)]
+        # hiding nothing, and the doc's other rows are checked.
+        lines = [line for line in (REPO / "docs/versions.md").read_text().splitlines() if NOT_COPY_LINES.match(line)]
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("(2026-", lines[0], "the image record is dated")
 

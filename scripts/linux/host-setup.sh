@@ -21,7 +21,7 @@ source "$script_dir/lib.sh"
 user="$(id -un)"
 readonly user
 
-[[ "$(uname -s)" == "Linux" ]] || die "host-setup is for the Linux host; see README for macOS"
+[[ "$(uname -s)" == "Linux" ]] || die "host-setup is for the Linux host; see runbooks/mac-host.md for macOS"
 [[ "$(uname -m)" == "x86_64" ]] || die "the Android emulator's KVM images need an x86_64 host (got $(uname -m))"
 grep -Eq '(vmx|svm)' /proc/cpuinfo || die "no VT-x/AMD-V: turn on virtualization (VT-x or SVM mode) in the firmware settings"
 

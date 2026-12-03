@@ -5,7 +5,8 @@
 # Usage: scripts/orchestrator-service.sh install|uninstall|stop-runners|status
 #
 # The LaunchAgent starts at the host user's login. After a host restart, either
-# log in (FileVault on) or use automatic login (FileVault off); see README "Run".
+# log in (FileVault on) or use automatic login (FileVault off); see
+# runbooks/mac-host.md, "After a host restart".
 # Runner VMs run as their own launchd jobs, so restarting the orchestrator
 # leaves them serving.
 set -euo pipefail

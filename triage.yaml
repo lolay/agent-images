@@ -86,7 +86,7 @@ default:
           label: FileVault off (automatic login possible)
           contains: FileVault is Off
           severity: info
-          hint: "# either is fine; README \"Run\" covers the two restart options"
+          hint: "# either is fine; runbooks/mac-host.md \"After a host restart\" covers the two options"
 
 build:
   extends: [host]
