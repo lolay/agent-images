@@ -1188,11 +1188,31 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(f'WEEKLY: "{crons[0]}"', watch)
         self.assertEqual(watch.count("timezone: America/Los_Angeles"), 1)
 
-    def test_a_schedule_the_class_step_does_not_know_fails(self):
-        # Without the error branch an unknown cron would silently resolve a class.
+    def class_step(self, **env):
+        # Run the workflow's own Class step, so a change to its script is tested.
         watch = (REPO / ".github/workflows/lock-watch.yml").read_text()
-        self.assertIn("no lock class for schedule", watch)
-        self.assertNotIn("class=nightly", watch)
+        script = re.search(r"- name: Class\n(?:.*\n)*?        run: \|\n((?:          .*\n)+)", watch).group(1)
+        output = Path(tempfile.mkdtemp()) / "github-output"
+        output.write_text("")
+        self.addCleanup(shutil.rmtree, output.parent, True)
+        settings = {**os.environ, "WEEKLY": "47 4 * * 0", "GITHUB_OUTPUT": str(output),
+                    "EVENT": "schedule", "SCHEDULE": "", "INPUT": "", **env}
+        result = subprocess.run(["bash", "-c", script], env=settings, capture_output=True, text=True, timeout=30)
+        return result, output.read_text()
+
+    def test_the_class_step_maps_the_weekly_schedule_and_a_dispatch(self):
+        result, output = self.class_step(SCHEDULE="47 4 * * 0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output, "class=all\n")
+        result, output = self.class_step(EVENT="workflow_dispatch", INPUT="weekly")
+        self.assertEqual(output, "class=weekly\n")
+
+    def test_a_schedule_the_class_step_does_not_know_fails(self):
+        # An old hourly cron would otherwise silently resolve a class.
+        result, output = self.class_step(SCHEDULE="17 8-22 * * *")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no lock class for schedule", result.stdout + result.stderr)
+        self.assertEqual(output, "", "no class is written")
 
 
 if __name__ == "__main__":

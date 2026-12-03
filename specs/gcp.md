@@ -701,8 +701,10 @@ order.
 Not every image is worth rebuilding every night. Each type's `REBUILD` in
 `infra/gcp/<type>.env` puts it on one of two schedules of the deploy workflow, a
 no-cache build promoted the same way as a push's. A type without `REBUILD` is
-`nightly`, so a new one is never left off. `scripts/cloud/changed-targets.sh
---schedule <class>` lists a class's targets.
+`nightly`, so a new one is never left off. With no hourly watch that default
+now means a locked Claude that only the weekly watch moves, so a new type should
+set `REBUILD=weekly` unless it also brings the hourly cron back.
+`scripts/cloud/changed-targets.sh --schedule <class>` lists a class's targets.
 
 | Image | Rebuild cost | `REBUILD` | Claude between builds |
 | --- | --- | --- | --- |
@@ -1710,6 +1712,9 @@ self-update at start (`CLAUDE_UPGRADE=false`) on the `nightly` types only (none 
 - Handoff: [handoffs/handoff-m5-dependency-watch.md](handoffs/handoff-m5-dependency-watch.md).
 
 #### m5 results so far
+
+These are the milestone's dated log. Its hourly-watch wording is as of when it
+landed; since 2026-12-03 the watch runs weekly ([Watch](#watch-weekly-for-all)).
 
 - **The first deploy from the locks** (run 42312876441, `main` at `10f4e44`, PR A):
   `gis` and `linux` built from their locks, passed `-next` in Cloud Run and were
