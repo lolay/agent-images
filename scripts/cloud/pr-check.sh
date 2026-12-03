@@ -50,10 +50,15 @@ readonly forcing_paths=(
 	scripts/cloud/new-lock.sh
 	# the check the build leg's records are held to
 	scripts/cloud/record-check.sh
-	# the two scripts that make this decision: a broken map must not certify
-	# itself by skipping every build
+	# the orchestrator leg's check, which a deploy runs only after the merge
+	scripts/cloud/check-orchestrator-flags.sh
+	# the scripts that make this decision: a broken map must not certify
+	# itself by skipping every build. hooks/gcp/lib.sh is the map's type list
+	# and settings (gcp_types, gcp_backend), and every type's build arguments
+	# read it too (lock.sh sources scripts/cloud/lib.sh, which sources it)
 	scripts/cloud/changed-targets.sh
 	scripts/cloud/pr-check.sh
+	hooks/gcp/lib.sh
 )
 
 usage() {
@@ -75,13 +80,18 @@ cmd_targets() {
 	local base="$1" head="$2" map path forcing forced=false
 	local dir
 	dir="$(dirname "${BASH_SOURCE[0]}")"
-	# A base that isn't a commit here makes changed-targets.sh say everything.
-	if git cat-file -e "$base^{commit}" 2>/dev/null; then
+	# A base that isn't a commit here makes changed-targets.sh say everything;
+	# a head that isn't fails it. The diff is read into a variable, not through
+	# `< <(...)`: a failed git diff there would read as no change, and build
+	# nothing.
+	if git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null; then
+		local paths
+		paths="$(git diff --name-only --no-renames "$base" "$head")"
 		while IFS= read -r path; do
 			for forcing in "${forcing_paths[@]}"; do
 				[[ "$path" == "$forcing" ]] && forced=true
 			done
-		done < <(git diff --name-only --no-renames "$base" "$head")
+		done <<<"$paths"
 	fi
 	if $forced; then
 		map="$("$dir/changed-targets.sh" --all)"

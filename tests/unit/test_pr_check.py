@@ -333,6 +333,12 @@ class TargetsTests(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(self.change(path), every)
 
+    def test_a_head_that_is_not_a_commit_fails_rather_than_building_nothing(self):
+        result = subprocess.run(["bash", str(SCRIPT), "targets", "HEAD", "0" * 40], cwd=self.repo,
+                                env=git_env(), capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("[]", result.stdout)
+
     def test_the_forcing_paths_name_the_machinery(self):
         self.assertTrue(MACHINERY <= set(forcing_paths()), MACHINERY - set(forcing_paths()))
 
@@ -388,7 +394,8 @@ def forcing_paths():
 # The PR build's machinery (specs/handoffs/plan-build-cost-quartz.md, m2.s2):
 # dropping one from the script's array must fail a test, not just shrink the loop.
 MACHINERY = {".github/workflows/cloud-build.yml", "Makefile", "scripts/cloud/bake.sh", "scripts/cloud/cache-args.sh", "scripts/cloud/new-lock.sh",
-             "scripts/cloud/record-check.sh", "scripts/cloud/changed-targets.sh", "scripts/cloud/pr-check.sh"}
+             "scripts/cloud/record-check.sh", "scripts/cloud/check-orchestrator-flags.sh",
+             "scripts/cloud/changed-targets.sh", "scripts/cloud/pr-check.sh", "hooks/gcp/lib.sh"}
 
 
 class WorkflowTests(unittest.TestCase):

@@ -32,6 +32,12 @@ elif [[ "${1:-}" == "--schedule" ]]; then
 	schedule="$2"
 elif (($# == 2)); then
 	base="$1" head="$2"
+	# A head that isn't here is an error, never an empty diff: that would
+	# deploy, or build on a pull request, nothing.
+	git cat-file -e "$head^{commit}" 2>/dev/null || {
+		printf '%s: head %s is not a commit here\n' "$(basename "$0")" "$head" >&2
+		exit 1
+	}
 	if [[ -z "$base" ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
 		all=true
 	fi
@@ -50,8 +56,12 @@ deleted=()
 if ! $all && [[ -z "$schedule" ]]; then
 	# --no-renames: a renamed file is its old path deleted and its new one
 	# added, so renaming a type's env file prunes the old type (r1.f7).
-	mapfile -t changed < <(git diff --name-only --no-renames "$base" "$head")
-	mapfile -t deleted < <(git diff --name-only --no-renames --diff-filter=D "$base" "$head" -- 'infra/gcp/*.env')
+	# Read into variables, not `mapfile < <(...)`: a failed process substitution
+	# doesn't fail mapfile, and an empty list would build and deploy nothing.
+	diff="$(git diff --name-only --no-renames "$base" "$head")"
+	gone="$(git diff --name-only --no-renames --diff-filter=D "$base" "$head" -- 'infra/gcp/*.env')"
+	[[ -z "$diff" ]] || mapfile -t changed <<<"$diff"
+	[[ -z "$gone" ]] || mapfile -t deleted <<<"$gone"
 fi
 
 touched() {

@@ -660,9 +660,10 @@ Runs only on `main`: a push, a scheduled rebuild or a manual dispatch, one type 
 in a `concurrency` group that queues rather than cancels.
 
 Layer caching through the Actions cache (`type=gha`), not the registry, so a
-build reads nothing back from GCP. Every type caches, the `-gpu` types too: the
-repo's cache limit was raised above the default 10 GB (owner, m2.g1; $0.07 per GB-month
-over 10 GB) for CUDA's 4 GB of layers. The deploy reads and writes it (`cache-from`
+build reads nothing back from GCP. Every type caches, the `-gpu` types too, which
+needs the repo's Actions cache limit above the default 10 GB (an owner setting, $0.07
+per GB-month over 10 GB): CUDA alone is 4 GB of layers, and at 10 GB the GPU types'
+entries would evict the CPU types'. The deploy reads and writes it (`cache-from`
 and `cache-to mode=max`); the pull request check (`cloud-build.yml`) reads it only
 (`CLOUD_CACHE=read` to `scripts/cloud/bake.sh`), because a write would evict `main`'s
 entries and a pull request's cache is scoped to its own ref anyway, so it falls back
