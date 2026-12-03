@@ -1,7 +1,9 @@
 # Specs
 
 Why the runners and images are built the way they are. Start with
-[design.md](design.md) for the Mac, or [gcp.md](gcp.md) for the cloud.
+[design.md](design.md) for the Mac, or [gcp.md](gcp.md) for the cloud. A status comes
+from the spec's own status line; `design.md` and `gcp-infrastructure.md` have none, so
+theirs is a summary.
 
 | Spec | Status | What it covers |
 | --- | --- | --- |
