@@ -160,16 +160,11 @@ jobs:
           df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: matrix.build
-      # The Actions cache holds 10 GB per repo, shared by every type, and a GPU
-      # type's cache would carry CUDA's 4 GB of layers, evicting linux's and
-      # gis's. So -gpu types build without the cache: slower, but only when
-      # something they use changed, and the CPU types' caches stay intact
-      # (specs/gcp.md, "Deploy: build, smoke, promote").
       # The bake's set: the type's lock (scripts/cloud/lock.sh bake-args: the
       # base digest, apt snapshot, Claude and toolchain versions), then the
-      # cache settings. base gets a scope per type: with a lock each, linux's
-      # and gis's bases differ whenever their locks do, and one scope would
-      # thrash between them.
+      # cache settings from scripts/cloud/cache-args.sh, which the pull request
+      # check reads too (cloud-build.yml). Every type caches, GPU types included
+      # (specs/gcp.md, "Deploy: build, smoke, promote").
       - name: Build settings
         id: cache
         if: matrix.build
@@ -178,17 +173,11 @@ jobs:
         run: |
           set -euo pipefail
           lock="$(scripts/cloud/lock.sh bake-args "$TYPE")"
+          cache="$(scripts/cloud/cache-args.sh "$TYPE" readwrite)"
           {
             echo 'set<<EOF'
             echo "$lock"
-            if [[ "$TYPE" != *-gpu ]]; then
-              for target in base "$TYPE-tools" "$TYPE"; do
-                scope="$target"
-                [[ "$target" != base ]] || scope="base-$TYPE"
-                echo "$target.cache-from=type=gha,scope=$scope"
-                echo "$target.cache-to=type=gha,mode=max,scope=$scope"
-              done
-            fi
+            echo "$cache"
             echo EOF
           } >>"$GITHUB_OUTPUT"
       - name: Build and push
@@ -375,6 +364,16 @@ jobs:
         id: tag
         run: echo "tag=$(date -u +%Y%m%d)-${GITHUB_SHA::12}" >>"$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The orchestrator's cache settings, from the same helper as the types'.
+      - name: Build settings
+        id: cache
+        run: |
+          set -euo pipefail
+          {
+            echo 'set<<EOF'
+            scripts/cloud/cache-args.sh orchestrator readwrite
+            echo EOF
+          } >>"$GITHUB_OUTPUT"
       - name: Build and push
         id: bake
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
@@ -393,9 +392,7 @@ jobs:
           sbom: false
           # A scheduled rebuild skips the cache: picking up apt and Homebrew is its job.
           no-cache: ${{ inputs.no-cache == true || github.event_name == 'schedule' }}
-          set: |
-            orchestrator.cache-from=type=gha,scope=orchestrator
-            orchestrator.cache-to=type=gha,mode=max,scope=orchestrator
+          set: ${{ steps.cache.outputs.set }}
       # The orchestrator has no smoke: it ships with the latest Claude, and a
       # release that dropped or renamed a flag the supervisor passes would
       # restart every type's orchestrator forever. So the pushed image's own

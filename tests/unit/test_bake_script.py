@@ -168,6 +168,52 @@ class BakeScriptTests(unittest.TestCase):
 
 
 
+class CloudCacheTests(BakeScriptTests):
+    """CLOUD_CACHE=read adds the deploy's cache lines as cache-from only; unset,
+    a build has no cache. Inherits setUp and bake() (and so its tests, which
+    run again with the cache off: the default must not change a build)."""
+
+    def sets(self):
+        argv = self.call()["argv"]
+        return [argv[i + 1] for i, arg in enumerate(argv) if arg == "--set"]
+
+    def expected(self, target):
+        return subprocess.run(["bash", str(REPO / "scripts/cloud/cache-args.sh"), target, "read"], cwd=REPO,
+                              capture_output=True, text=True, check=True).stdout.splitlines()
+
+    def test_read_adds_the_helpers_cache_from_lines(self):
+        result = self.bake("linux", "--load", CLOUD_CACHE="read")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sets = self.sets()
+        self.assertTrue(set(self.expected("linux")) <= set(sets), sets)
+        self.assertIn("*.args.CLAUDE_VERSION=2.1.319", sets, "the lock's arguments stay")
+        self.assertEqual(self.call()["argv"][-3:], ["--load", "linux", "versions-linux"])
+        self.assertFalse([s for s in sets if "cache-to" in s], "a pull request never writes the cache")
+
+    def test_read_reaches_the_orchestrator_too(self):
+        result = self.bake("orchestrator", CLOUD_CACHE="read")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.sets(), self.expected("orchestrator"))
+
+    def test_unset_and_empty_add_no_cache(self):
+        for env in ({}, {"CLOUD_CACHE": ""}):
+            self.calls.unlink(missing_ok=True)
+            with self.subTest(env):
+                self.assertEqual(self.bake("linux", **env).returncode, 0)
+                self.assertFalse([s for s in self.sets() if "cache" in s])
+        self.calls.unlink(missing_ok=True)
+        self.assertEqual(self.bake("orchestrator").returncode, 0)
+        self.assertEqual(self.sets(), [])
+
+    def test_any_other_mode_fails_before_building(self):
+        for mode in ("readwrite", "write", "1"):
+            with self.subTest(mode):
+                result = self.bake("linux", CLOUD_CACHE=mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("CLOUD_CACHE", result.stderr)
+                self.assertFalse(self.calls.exists(), "docker must not run")
+
+
 class BuildsFromTheLockTests(unittest.TestCase):
     """Every build of a runner type reads its lock: the deploy (push and
     scheduled, one job) through lock.sh bake-args, the pull request check and
@@ -183,6 +229,23 @@ class BuildsFromTheLockTests(unittest.TestCase):
         self.assertIn('scripts/cloud/lock.sh bake-args "$TYPE"', types)
         self.assertIn("set: ${{ steps.cache.outputs.set }}", types)
         self.assertNotIn("CLAUDE_VERSION", types, "the lock sets a runner type's Claude Code")
+
+    def test_the_deploy_takes_every_types_cache_from_the_helper(self):
+        # One source (cache-args.sh), no -gpu exclusion, no second spelling of a scope.
+        workflow = (REPO / ".github/workflows/cloud-deploy.yml").read_text()
+        types = self.section(workflow, "\n  types:\n", "\n  vm-images:\n")
+        orchestrator = workflow[workflow.index("\n  orchestrator:\n"):workflow.index("\n  prune:\n")]
+        self.assertIn('scripts/cloud/cache-args.sh "$TYPE" readwrite', types)
+        self.assertIn("scripts/cloud/cache-args.sh orchestrator readwrite", orchestrator)
+        self.assertIn("set: ${{ steps.cache.outputs.set }}", orchestrator)
+        self.assertNotIn("-gpu", types.split("name: Build settings", 1)[1].split("name: Build and push", 1)[0],
+                         "GPU types cache like the others")
+        for text in (types, orchestrator):
+            self.assertNotIn("type=gha", text)
+            self.assertNotIn("cache-to", text)
+            self.assertNotIn("without the cache", text)
+        self.assertIn("no-cache:", types, "a scheduled rebuild still skips the cache")
+        self.assertIn("no-cache:", orchestrator)
 
     def test_the_pull_request_check_builds_through_make(self):
         workflow = (REPO / ".github/workflows/cloud-build.yml").read_text()

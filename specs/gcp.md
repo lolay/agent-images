@@ -659,13 +659,19 @@ time: Claude most weekdays, apt security updates a few times a week, Homebrew le
 Runs only on `main`: a push, a scheduled rebuild or a manual dispatch, one type at a time
 in a `concurrency` group that queues rather than cancels.
 
-Layer caching through the Actions cache (`cache-to type=gha`), not the registry, so a
-build reads nothing back from GCP. The cache holds 10 GB per repo, shared by every
-type, and CUDA's layers alone are 4 GB, so `-gpu` types build without it (owner,
-2026-11-06): about 12 to 15 minutes from scratch, measured locally for `linux-gpu`,
-and only when something they use changed. The CPU types keep their caches.
-Raising the repo's cache limit ($0.07 per GB-month over 10 GB) would let them
-cache too. Hosted runners have about 14 GB
+Layer caching through the Actions cache (`type=gha`), not the registry, so a
+build reads nothing back from GCP. Every type caches, the `-gpu` types too: the
+repo's cache limit was raised above the default 10 GB (owner, m2.g1; $0.07 per GB-month
+over 10 GB) for CUDA's 4 GB of layers. The deploy reads and writes it (`cache-from`
+and `cache-to mode=max`); the pull request check (`cloud-build.yml`) reads it only
+(`CLOUD_CACHE=read` to `scripts/cloud/bake.sh`), because a write would evict `main`'s
+entries and a pull request's cache is scoped to its own ref anyway, so it falls back
+to `main`'s. `scripts/cloud/cache-args.sh <type>|orchestrator read|readwrite` is the one
+source of the settings: a scope per build target (`<type>-tools`, `<type>`,
+`orchestrator`) and, for the base, one per type (`base-<type>`, `base-gpu-<type>`),
+since each type's lock moves its base separately. The check's `run:` step gets the
+Actions runtime variables `type=gha` needs from `crazy-max/ghaction-github-runtime`;
+the deploy's `docker/bake-action` supplies them itself. Hosted runners have about 14 GB
 of free disk, so GPU builds clear the runner's preinstalled toolchains first, the
 usual step for large images.
 
@@ -703,9 +709,9 @@ no-cache build promoted the same way as a push's. A type without `REBUILD` is
 | --- | --- | --- | --- |
 | `linux` | Minutes; Claude is the last layer | `nightly`: 04:07 Pacific, Tuesday to Saturday, after the weekday's Claude releases | Locked: the watch moves it within the hour, and sessions don't update it (`CLAUDE_UPGRADE=false`, m5) |
 | Orchestrator | A minute or two | Rides `nightly` (not a type, so no env file) | Baked in, the newest at each build (no lock: `docker-bake.hcl`'s `ORCHESTRATOR_CLAUDE_VERSION`, resolved by `lock.sh orchestrator-claude`); rebuilt nightly |
-| `gis` | 9 GB, most of the Actions cache's 10 GB; conda-forge moves slowly | `weekly`: 05:37 Pacific, Sunday | Self-updates |
+| `gis` | 9 GB, the largest of the Actions cache's entries; conda-forge moves slowly | `weekly`: 05:37 Pacific, Sunday | Self-updates |
 | `android` | About 45 min of Packer with no layer cache, the disk capture and a smoke VM; about $0.50 in GCP | `weekly` | Self-updates |
-| `linux-gpu`, `3d-gpu` (m3) | About 12 to 15 min from scratch; `-gpu` types build without the Actions cache (CUDA is 4 GB of it) | `weekly` | Self-updates |
+| `linux-gpu`, `3d-gpu` (m3) | About 12 to 15 min from scratch, less with the Actions cache (CUDA is 4 GB of it) | `weekly` | Self-updates |
 
 The trade is build cost against how fast an image's contents move and what being
 behind costs a session. Claude, the thing that moves most, is locked on `nightly`

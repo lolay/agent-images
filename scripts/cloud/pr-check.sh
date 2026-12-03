@@ -45,6 +45,8 @@ readonly forcing_paths=(
 	Makefile
 	# the build and the new-lock leg's resolver
 	scripts/cloud/bake.sh
+	# the layer cache settings bake.sh reads
+	scripts/cloud/cache-args.sh
 	scripts/cloud/new-lock.sh
 	# the check the build leg's records are held to
 	scripts/cloud/record-check.sh

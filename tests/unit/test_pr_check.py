@@ -387,7 +387,7 @@ def forcing_paths():
 
 # The PR build's machinery (specs/handoffs/plan-build-cost-quartz.md, m2.s2):
 # dropping one from the script's array must fail a test, not just shrink the loop.
-MACHINERY = {".github/workflows/cloud-build.yml", "Makefile", "scripts/cloud/bake.sh", "scripts/cloud/new-lock.sh",
+MACHINERY = {".github/workflows/cloud-build.yml", "Makefile", "scripts/cloud/bake.sh", "scripts/cloud/cache-args.sh", "scripts/cloud/new-lock.sh",
              "scripts/cloud/record-check.sh", "scripts/cloud/changed-targets.sh", "scripts/cloud/pr-check.sh"}
 
 
@@ -401,6 +401,28 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("group: cloud-build-${{ github.event.pull_request.number }}", block,
                       "one group per pull request, so another pull request's push cancels nothing")
         self.assertIn("cancel-in-progress: true", block)
+
+    def build_step(self):
+        text = WORKFLOW.read_text()
+        step = text.split("      - name: Build ${{ matrix.target }}\n", 1)[1]
+        return step.split("\n      - ", 1)[0], text
+
+    def test_the_build_reads_the_deploys_cache_and_never_writes_it(self):
+        step, text = self.build_step()
+        self.assertIn("CLOUD_CACHE: read\n", step)
+        self.assertIn('make cloud-build TYPE="$TARGET"', step)
+        self.assertNotIn("cache-to", text, "a pull request's write would evict main's entries")
+        self.assertNotIn("mode=max", text)
+        self.assertNotIn("readwrite", text)
+        self.assertNotIn("type=gha", text, "the settings are cache-args.sh's")
+
+    def test_the_actions_runtime_reaches_the_build_step(self):
+        # type=gha reads ACTIONS_RUNTIME_TOKEN and ACTIONS_RESULTS_URL from the
+        # environment of the step that runs buildx; a run: step doesn't get them.
+        _, text = self.build_step()
+        before = text.split("      - name: Build ${{ matrix.target }}\n", 1)[0]
+        self.assertRegex(before.rsplit("\n  build:\n", 1)[1],
+                         r"uses: crazy-max/ghaction-github-runtime@[0-9a-f]{40} # v\d+\.\d+\.\d+")
 
     def test_changes_asks_the_script(self):
         changes = WORKFLOW.read_text().split("\n  changes:\n", 1)[1].split("\n  check:\n", 1)[0]

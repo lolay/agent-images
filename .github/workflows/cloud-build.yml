@@ -170,6 +170,13 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           overwrite: true
+      # The deploy's layer cache, read only (CLOUD_CACHE=read, bake.sh): a pull
+      # request never writes it, which would evict main's entries. The gha backend
+      # needs the Actions runtime variables (ACTIONS_RUNTIME_TOKEN,
+      # ACTIONS_RESULTS_URL) in the environment of the step that runs buildx;
+      # docker/bake-action supplies them itself, a run: step doesn't, so this
+      # exports them to the later steps.
+      - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       # A runner type builds from its lock (images/cloud/<type>/versions.lock)
       # with its versions report, as make cloud-build does locally; --load sends
       # the image to Docker for the smoke, and versions-<type> keeps its local
@@ -178,6 +185,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
+          CLOUD_CACHE: read
         run: |
           set -euo pipefail
           make cloud-build TYPE="$TARGET"

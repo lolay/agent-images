@@ -15,7 +15,11 @@
 #
 # COMMIT names the commit in the versions report (default HEAD). The deploy
 # builds with docker/bake-action instead, from the same lock.sh bake-args.
-# Run from the repo root.
+# CLOUD_CACHE=read adds the deploy's layer cache as cache-from only
+# (scripts/cloud/cache-args.sh, the one source of the scopes): the pull request
+# check sets it, with the Actions runtime variables type=gha needs. Unset, the
+# default, a build uses no cache; a pull request never writes it (it would evict
+# main's entries). Run from the repo root.
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -27,13 +31,34 @@ target="$1"
 shift
 readonly bake=(docker buildx bake -f images/cloud/docker-bake.hcl)
 
+# cache_sets <target>: --set options for the layer cache, as an array in
+# cache_opts: empty unless CLOUD_CACHE=read. Captured in a variable, as the
+# lock's below, so a failed cache-args.sh stops the build.
+cache_opts=()
+cache_sets() {
+	local lines line
+	case "${CLOUD_CACHE:-}" in
+	"") return 0 ;;
+	read) ;;
+	*)
+		printf 'bake: CLOUD_CACHE is read or unset, not %s\n' "$CLOUD_CACHE" >&2
+		return 1
+		;;
+	esac
+	lines="$(scripts/cloud/cache-args.sh "$1" read)"
+	while read -r line; do
+		cache_opts+=(--set "$line")
+	done <<<"$lines"
+}
+
 if [[ "$target" == orchestrator ]]; then
 	# Unset or empty leaves the bake file's default, so it has no second copy
 	# here (r3.f22); a runner-type pin in CLAUDE_VERSION's default never reaches it.
 	if [[ -n "${CLAUDE_VERSION:-}" ]]; then
 		export ORCHESTRATOR_CLAUDE_VERSION="$CLAUDE_VERSION"
 	fi
-	exec "${bake[@]}" "$@" orchestrator
+	cache_sets orchestrator
+	exec "${bake[@]}" "${cache_opts[@]}" "$@" orchestrator
 fi
 
 # Read into a variable, not `mapfile < <(...)`: a failed process substitution
@@ -51,4 +76,5 @@ sets=()
 for arg in "${args[@]}"; do
 	sets+=(--set "$arg")
 done
-COMMIT="${COMMIT:-$(git rev-parse HEAD)}" exec "${bake[@]}" "${sets[@]}" "$@" "$target" "versions-$target"
+cache_sets "$target"
+COMMIT="${COMMIT:-$(git rev-parse HEAD)}" exec "${bake[@]}" "${sets[@]}" "${cache_opts[@]}" "$@" "$target" "versions-$target"
