@@ -1,6 +1,6 @@
 # Plan: cloud image build time and cost
 
-Status: tagged, not started. Evidence: `specs/handoffs/handoff-build-cost-quartz.md`
+Status: m1 started in its own session; m2 next, here. Evidence: `specs/handoffs/handoff-build-cost-quartz.md`
 (two weeks of run data, 2026-11-19 to 2026-12-03).
 
 Two PRs, independent of each other. m1 is the cadence change (what sessions run);
@@ -34,6 +34,7 @@ Recommended: two sessions, one per PR. One repo, 5 steps in 4 prospective waves,
   - m2.s2 stays here.
   - m2.s1 -> Sonnet high subagent: a concurrency block modeled on cloud-deploy.yml's.
   - m2.s3, m2.s4 -> Sonnet high subagents, one at a time: each applies m2.s2's note.
+Chosen: two sessions; m1 in a new session on claude-sonnet-5-5 high, m2 here on Opus high with Sonnet-high subagents (2026-12-03)
 Runner-up: one session (this one) for both PRs on Opus high, if starting a second session costs more attention than m1's single step; m1 then runs here at a 2.6x premium for nothing its tag asks for.
 
 ### m1 - Linux on the weekly cadence
@@ -98,12 +99,12 @@ its tests. Update specs/gcp.md "Only main deploys" ("It builds every type").
 `<type>`, `orchestrator`); no `cache-to` from PRs, which would evict main's entries.
 Move the scope naming out of cloud-deploy.yml into one helper both workflows read.
 Helps PRs that change later layers (runner, toolsets after core); lock PRs that move
-the apt snapshot rebuild everything regardless. GPU types stay uncached until the
-Owner raises the Actions cache limit (gate g1).
+the apt snapshot rebuild everything regardless. The Owner chose to raise the Actions cache limit (g1), so
+this step also drops the deploy's `-gpu` exclusion and lets GPU types cache in PRs.
 
 ### Owner gates (no tag)
 
-- g1: raise the repo's Actions cache limit so GPU types can cache (about $0.07 per GB-month
+- g1 (yes, 2026-12-03; the Owner changes the setting): raise the repo's Actions cache limit so GPU types can cache (about $0.07 per GB-month
   over 10 GB). Lower value once m1 lands: GPU types rebuild weekly.
 - g2: check `cleanup_policy_dry_run` in lolay/infrastructure; nightly rebuilds without
   the cache push all-new layers to Artifact Registry.
