@@ -274,7 +274,8 @@ updates jobs. Enforced in three places, so one mistake doesn't open it up:
 - Pull requests that touch the images run a check with no push and no GCP
   credentials. It builds the targets the pull request touches: what a push of it
   would deploy (`changed-targets.sh` from the merge base, so a type's env file alone
-  builds nothing, except a new type's, which is built before it reaches `main`),
+  builds no runner image, only the orchestrator that bakes `infra/gcp` in, except a new
+  type's, which is built before it reaches `main`),
   or every target (`make cloud-targets`) when it changes the build's own machinery
   (`scripts/cloud/pr-check.sh targets`). With nothing to build, `gate` passes on
   `check` alone. Each runner type is also loaded and run through `make
