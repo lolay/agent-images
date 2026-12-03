@@ -1,5 +1,5 @@
 # The pull request check for the GCP runners: lint and the unit tests, then for
-# every cloud image (one runner each; a runner type from its lock) a build,
+# each cloud image the pull request touches (one runner each; a runner type from its lock) a build,
 # load, `make cloud-smoke` (the toolset record, binary checks and smoke tests,
 # `smoke pr`) and a versions report, with no push and no GCP credentials
 # (specs/gcp.md, "Only main deploys"; m4, m5). It has no id-token permission and
@@ -86,9 +86,13 @@ jobs:
           PACKER_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: make cloud-lint cloud-test MODE=android
 
-  # The images to build: every Cloud Run type (the BACKEND=run files in
-  # infra/gcp, as the deploy plans them) and the orchestrator, so a pull request
-  # adding a type builds it (make cloud-targets, the list make cloud-ci builds).
+  # The images to build: the ones this pull request touches, what a push of it
+  # would deploy (changed-targets.sh, the deploy's own map) plus every target
+  # when it changes the build's own machinery (scripts/cloud/pr-check.sh
+  # targets). A new env file's type counts as touched, so its image is built
+  # before it reaches main. The diff starts at the merge base, as `changes`'
+  # three-dot diff does; a two-dot diff against a moved main would count main's
+  # own changes. Possibly none: `build` is then skipped and `gate` checks that.
   plan:
     needs: changes
     if: needs.changes.outputs.relevant == 'true'
@@ -98,11 +102,17 @@ jobs:
       targets: ${{ steps.targets.outputs.targets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Targets
         id: targets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          targets="$(make -s cloud-targets | jq -Rcn '[inputs]')"
+          merge_base="$(git merge-base "$BASE" "$HEAD")"
+          targets="$(scripts/cloud/pr-check.sh targets "$merge_base" "$HEAD")"
           echo "$targets"
           echo "targets=$targets" >>"$GITHUB_OUTPUT"
 
@@ -112,9 +122,12 @@ jobs:
   # `smoke pr` skipping the smoke tests a hosted runner can't run (a GPU's), and
   # its versions report goes to the summary and an artifact, so the pull request
   # shows what the image would contain. The orchestrator isn't a runner type: a
-  # build with no output is its check.
+  # build with no output is its check. With no targets the job is skipped, since
+  # GitHub fails a build with an empty matrix; `gate` accepts that skip only
+  # when `plan`'s list is empty.
   build:
     needs: plan
+    if: needs.plan.outputs.targets != '[]'
     runs-on: ubuntu-24.04
     # As long as the deploy's per-type job (cloud-deploy.yml, types). A 3d-gpu
     # build takes about 30 minutes, but a slow snapshot.ubuntu.com stretches
@@ -207,11 +220,12 @@ jobs:
           if-no-files-found: error
 
   # The one check main's ruleset requires. It passes when the pull request
-  # touches nothing this workflow checks, or when `check` and every `build` leg
-  # passed; anything else (a failure, a cancel, a skip after a failed `plan`)
-  # fails it (scripts/cloud/pr-check.sh gate).
+  # touches nothing this workflow checks, or when `check` passed and every
+  # `build` leg did, or `build` was skipped because `plan` found nothing to
+  # build; anything else (a failure, a cancel, a skip with targets, a failed
+  # `plan`) fails it (scripts/cloud/pr-check.sh gate).
   gate:
-    needs: [changes, check, build]
+    needs: [changes, check, plan, build]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -225,4 +239,5 @@ jobs:
           RELEVANT: ${{ needs.changes.outputs.relevant }}
           CHECK: ${{ needs.check.result }}
           BUILD: ${{ needs.build.result }}
-        run: scripts/cloud/pr-check.sh gate "$CHANGES" "$RELEVANT" "$CHECK" "$BUILD"
+          TARGETS: ${{ needs.plan.outputs.targets }}
+        run: scripts/cloud/pr-check.sh gate "$CHANGES" "$RELEVANT" "$CHECK" "$BUILD" "$TARGETS"

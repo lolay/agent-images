@@ -3,12 +3,14 @@ verdict, which main's ruleset and the lock bot's auto-merge rest on (r3.f15)."""
 
 import ast
 import itertools
+import json
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
-from support import REPO
+from support import REPO, git_env
 from test_bake import run_types
 
 SCRIPT = REPO / "scripts/cloud/pr-check.sh"
@@ -137,16 +139,49 @@ class EveryPathTheTestsReadTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
-    def gate(self, changes="success", relevant="true", check="success", build="success"):
-        return run("gate", changes, relevant, check, build)
+    def gate(self, changes="success", relevant="true", check="success", build="success", targets='["linux"]'):
+        return run("gate", changes, relevant, check, build, targets)
 
     def test_passes_when_check_and_build_pass(self):
         result = self.gate()
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_passes_when_nothing_is_to_build_and_build_was_skipped(self):
+        # plan found no targets: the empty matrix would be an error, so build
+        # is skipped, and check alone decides.
+        result = self.gate(build="skipped", targets="[]")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_a_skipped_build_with_targets_fails(self):
+        # The wrongly skipped build: the one thing gate must not read as a pass.
+        for targets in ('["linux"]', '["linux","orchestrator"]', '["orchestrator"]'):
+            with self.subTest(targets=targets):
+                result = self.gate(build="skipped", targets=targets)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("::error::check: success, build: skipped", result.stdout)
+
+    def test_a_build_that_ran_with_no_targets_fails(self):
+        for build in ("success", "failure", "cancelled"):
+            with self.subTest(build=build):
+                result = self.gate(build=build, targets="[]")
+                self.assertEqual(result.returncode, 1, result.stdout)
+
+    def test_no_targets_does_not_excuse_a_failed_check(self):
+        for check in ("failure", "cancelled", "skipped"):
+            with self.subTest(check=check):
+                self.assertEqual(self.gate(check=check, build="skipped", targets="[]").returncode, 1)
+
+    def test_a_failed_plan_fails(self):
+        # plan failing leaves its output empty and build skipped.
+        for targets in ("", "null", "linux"):
+            with self.subTest(targets=targets):
+                result = self.gate(build="skipped", targets=targets)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("::error::plan gave targets=", result.stdout)
+
     def test_passes_when_nothing_relevant_changed(self):
         # check and build were skipped: their `if` needs relevant.
-        result = self.gate(relevant="false", check="skipped", build="skipped")
+        result = self.gate(relevant="false", check="skipped", build="skipped", targets="")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("Nothing cloud-build checks changed.", result.stdout)
 
@@ -178,9 +213,182 @@ class GateTests(unittest.TestCase):
                     self.assertIn(f"::error::changes gave relevant={relevant}", result.stdout)
 
     def test_usage(self):
-        for args in ((), ("gate", "success"), ("relevant", "x"), ("nope",)):
+        for args in ((), ("gate", "success"), ("gate", "success", "true", "success", "success"),
+                     ("relevant", "x"), ("targets", "a"), ("targets", "a", "b", "c"), ("nope",)):
             with self.subTest(args=args):
                 self.assertEqual(run(*args).returncode, 2)
+
+
+class TargetsTests(unittest.TestCase):
+    """`targets`: what the pull request builds, over a scratch repo shaped like
+    test_changed_targets.py's (linux and linux-gpu, the orchestrator)."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp())
+        self.addCleanup(subprocess.run, ["rm", "-rf", str(self.repo)])
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "test")
+        files = {
+            "infra/gcp/project.env": "PROJECT_ID=p\n",
+            "infra/gcp/linux.env": "CPU=4\n",
+            "infra/gcp/linux-gpu.env": "CPU=20\n",
+            "images/cloud/base/Dockerfile": "FROM ubuntu:24.04\nRUN bash /t/install-toolset.sh core\n",
+            "images/cloud/linux/Dockerfile": "FROM agent-base\nRUN bash /t/install-toolset.sh go\n",
+            "images/cloud/linux-gpu/Dockerfile": "FROM agent-linux\nRUN bash /t/install-toolset.sh gpu\n",
+            "images/cloud/orchestrator/Dockerfile": "FROM ubuntu:24.04\n",
+            "images/cloud/linux/versions.lock": "A=1\n",
+            "images/cloud/linux-gpu/versions.lock": "A=1\n",
+            "images/toolsets/go/Brewfile": 'brew "go"\n',
+            "images/toolsets/gpu/packages.txt": "virtualgl\n",
+            "images/toolsets/core/packages.txt": "git\n",
+            "images/shared/agent-runner.sh": "#!/bin/bash\n",
+            "scripts/cloud/job-spec.sh": "#!/bin/bash\n",
+            "scripts/cloud/deploy.sh": "#!/bin/bash\n",
+            "tests/unit/test_x.py": "pass\n",
+            "specs/gcp.md": "# GCP\n",
+        }
+        for path in forcing_paths():
+            files[path] = "x\n"
+        for name, text in files.items():
+            self.write(name, text)
+        self.commit("first")
+        self.base = self.head()
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True,
+                              env=git_env()).stdout.strip()
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def head(self):
+        return self.git("rev-parse", "HEAD")
+
+    def targets(self, base=None, head=None):
+        result = subprocess.run(["bash", str(SCRIPT), "targets", base or self.base, head or self.head()],
+                                cwd=self.repo, env=git_env(), capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def change(self, *names):
+        """Change each file in one commit; what that commit alone builds."""
+        before = self.head()
+        for name in names:
+            path = self.repo / name
+            self.write(name, path.read_text() + "# changed\n" if path.exists() else "new\n")
+        self.commit("change")
+        return self.targets(before, self.head())
+
+    def every_target(self):
+        """What changed-targets.sh --all lists, as make cloud-targets does."""
+        plan = subprocess.run(["bash", str(REPO / "scripts/cloud/changed-targets.sh"), "--all"], cwd=self.repo,
+                              env=git_env(), check=True, capture_output=True, text=True).stdout
+        return [entry["type"] for entry in json.loads(plan)["types"]] + ["orchestrator"]
+
+    def test_every_target_has_more_than_one_type(self):
+        self.assertEqual(self.every_target(), ["linux", "linux-gpu", "orchestrator"])
+
+    def test_a_lock_only_diff_builds_its_type_alone(self):
+        self.assertEqual(self.change("images/cloud/linux/versions.lock"), ["linux"])
+
+    def test_every_types_lock_builds_that_type_alone(self):
+        for type_ in run_types():
+            with self.subTest(type_):
+                # in the scratch repo: the types it has
+                if not (self.repo / f"images/cloud/{type_}/versions.lock").exists():
+                    continue
+                self.assertEqual(self.change(f"images/cloud/{type_}/versions.lock"), [type_])
+
+    def test_tests_or_deploy_scripts_or_docs_alone_build_nothing(self):
+        # The deploy.sh-only and tests-only diffs: nothing a push would rebuild.
+        for name in ("tests/unit/test_x.py", "scripts/cloud/deploy.sh", "specs/gcp.md"):
+            with self.subTest(name):
+                self.assertEqual(self.change(name), [])
+
+    def test_a_shared_input_builds_every_type_and_not_the_orchestrator(self):
+        self.assertEqual(self.change("images/shared/agent-runner.sh"), ["linux", "linux-gpu"])
+
+    def test_an_orchestrator_input_builds_the_orchestrator(self):
+        self.assertEqual(self.change("images/cloud/orchestrator/Dockerfile"), ["orchestrator"])
+
+    def test_a_vm_type_is_not_a_target(self):
+        # android is BACKEND=compute (a Packer image, built on main only).
+        self.write("infra/gcp/android.env", "BACKEND=compute\n")
+        self.write("images/android/toolsets.txt", "core\n")
+        self.commit("android")
+        self.assertEqual(self.change("images/android/toolsets.txt"), [])
+
+    def test_each_forcing_path_builds_every_target(self):
+        # The paths the build runs that a deploy doesn't. Each one alone.
+        every = self.every_target()
+        self.assertGreater(len(every), 1)
+        for path in forcing_paths():
+            with self.subTest(path):
+                self.assertEqual(self.change(path), every)
+
+    def test_the_forcing_paths_name_the_machinery(self):
+        self.assertTrue(MACHINERY <= set(forcing_paths()), MACHINERY - set(forcing_paths()))
+
+    def test_the_forcing_paths_exist_in_the_repo(self):
+        # A renamed machinery file would silently stop forcing.
+        for path in forcing_paths():
+            with self.subTest(path):
+                self.assertTrue((REPO / path).is_file())
+
+    def test_a_forcing_path_beside_other_changes_still_builds_every_target(self):
+        self.write("images/cloud/linux/versions.lock", "A=2\n")
+        self.write("scripts/cloud/bake.sh", "changed\n")
+        self.commit("both")
+        self.assertEqual(self.targets(), self.every_target())
+
+    def test_a_new_env_file_builds_its_type(self):
+        self.write("infra/gcp/gis.env", "CPU=8\n")
+        self.write("images/cloud/gis/Dockerfile", "FROM agent-base\n")
+        self.commit("gis")
+        # the orchestrator reads every env file (changed-targets.sh), so it builds too
+        self.assertEqual(self.targets(), ["gis", "orchestrator"])
+
+    def test_an_env_file_alone_builds_no_runner_type_that_exists(self):
+        # Only the orchestrator, which reads every env file, as in the deploy.
+        self.assertEqual(self.change("infra/gcp/linux.env"), ["orchestrator"])
+
+    def test_an_unknown_base_builds_everything(self):
+        self.assertEqual(self.targets(base="0" * 40), self.every_target())
+
+    def test_the_diff_is_from_the_merge_base(self):
+        # main moved on (a runner change) after the branch left it: the pull
+        # request's own diff is the lock alone, and the caller passes the merge
+        # base, as cloud-build.yml's plan does.
+        self.git("checkout", "-q", "-b", "pr")
+        self.write("images/cloud/linux/versions.lock", "A=2\n")
+        self.commit("lock")
+        pr = self.head()
+        self.git("checkout", "-q", "main")
+        self.write("images/shared/agent-runner.sh", "moved\n")
+        self.commit("main moved")
+        tip = self.head()
+        self.assertEqual(self.targets(self.git("merge-base", tip, pr), pr), ["linux"])
+        self.assertEqual(self.targets(tip, pr), ["linux", "linux-gpu"], "the base's tip over-builds")
+
+
+def forcing_paths():
+    """The paths pr-check.sh forces every target on, read from its array."""
+    text = SCRIPT.read_text().split("readonly forcing_paths=(\n", 1)[1].split("\n)\n", 1)[0]
+    paths = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+    return paths
+
+
+# The PR build's machinery (specs/handoffs/plan-build-cost-quartz.md, m2.s2):
+# dropping one from the script's array must fail a test, not just shrink the loop.
+MACHINERY = {".github/workflows/cloud-build.yml", "Makefile", "scripts/cloud/bake.sh", "scripts/cloud/new-lock.sh",
+             "scripts/cloud/record-check.sh", "scripts/cloud/changed-targets.sh", "scripts/cloud/pr-check.sh"}
 
 
 class WorkflowTests(unittest.TestCase):
@@ -207,7 +415,19 @@ class WorkflowTests(unittest.TestCase):
         for name, value in (("CHANGES", "needs.changes.result"), ("RELEVANT", "needs.changes.outputs.relevant"),
                             ("CHECK", "needs.check.result"), ("BUILD", "needs.build.result")):
             self.assertIn(f"{name}: ${{{{ {value} }}}}", gate)
-        self.assertIn('run: scripts/cloud/pr-check.sh gate "$CHANGES" "$RELEVANT" "$CHECK" "$BUILD"', gate)
+        self.assertIn("TARGETS: ${{ needs.plan.outputs.targets }}", gate)
+        self.assertIn('run: scripts/cloud/pr-check.sh gate "$CHANGES" "$RELEVANT" "$CHECK" "$BUILD" "$TARGETS"', gate)
+
+    def test_plan_asks_the_script_from_the_merge_base(self):
+        plan = WORKFLOW.read_text().split("\n  plan:\n", 1)[1].split("\n  build:\n", 1)[0]
+        self.assertIn("fetch-depth: 0", plan, "the merge base needs the history")
+        self.assertIn('merge_base="$(git merge-base "$BASE" "$HEAD")"', plan)
+        self.assertIn('scripts/cloud/pr-check.sh targets "$merge_base" "$HEAD"', plan)
+        self.assertNotIn("cloud-targets", plan.split("      - uses:", 1)[1], "the list is pr-check.sh's")
+
+    def test_build_is_skipped_for_an_empty_matrix(self):
+        build = WORKFLOW.read_text().split("\n  build:\n", 1)[1].split("\n    runs-on:", 1)[0]
+        self.assertIn("if: needs.plan.outputs.targets != '[]'", build)
 
 
 if __name__ == "__main__":

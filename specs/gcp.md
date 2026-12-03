@@ -272,15 +272,18 @@ updates jobs. Enforced in three places, so one mistake doesn't open it up:
   numeric id with `ref` `refs/heads/main` and that environment, so a token from any
   other branch, pull request or fork can't get GCP credentials at all.
 - Pull requests that touch the images run a check with no push and no GCP
-  credentials. It builds every type `changed-targets.sh --all` lists (`make
-  cloud-targets`) and the orchestrator, so a new env file's image is built before
-  it reaches `main`. Each runner type is also loaded and run through `make
+  credentials. It builds the targets the pull request touches: what a push of it
+  would deploy (`changed-targets.sh` from the merge base, so a type's env file alone
+  builds nothing, except a new type's, which is built before it reaches `main`),
+  or every target (`make cloud-targets`) when it changes the build's own machinery
+  (`scripts/cloud/pr-check.sh targets`). With nothing to build, `gate` passes on
+  `check` alone. Each runner type is also loaded and run through `make
   cloud-smoke` (the binary checks and smoke tests, `smoke pr`, as in m4), and its
   versions report goes to the run's summary and an artifact. The check runs on
   every pull request, and its `gate` job is what `main`'s ruleset requires: it
   passes when nothing the check covers changed, or when the lint, the tests and
   every image's build and smoke passed. Which paths the check covers and the
-  verdict are `scripts/cloud/pr-check.sh` (`relevant`, `gate`), where they're tested.
+  verdict are `scripts/cloud/pr-check.sh` (`relevant`, `targets`, `gate`), where they're tested.
 
 ### What a push to `main` deploys
 

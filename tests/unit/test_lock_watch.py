@@ -1037,7 +1037,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(trigger.strip(), "pull_request:",
                          "a paths filter would leave a pull request outside it waiting for gate forever")
         gate = build.split("\n  gate:\n", 1)[1]
-        self.assertIn("needs: [changes, check, build]", gate)
+        self.assertIn("needs: [changes, check, plan, build]", gate)
         self.assertIn("if: always()", gate)
 
     def test_only_the_propose_job_holds_the_key(self):
