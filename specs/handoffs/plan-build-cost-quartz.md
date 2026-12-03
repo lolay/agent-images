@@ -88,6 +88,44 @@ In the window, 5 of 15 non-lock commits touched no image input and 10 touched al
 types; lock PRs touch only their own types. Name the tests that prove a skipped type
 fails the gate when it shouldn't have been skipped (AGENTS.md "Tests that can fail").
 
+**Design note (2026-12-03).**
+
+- **What a PR builds is what its push would deploy, plus the PR build's own machinery.**
+  The new decision is `pr-check.sh targets <base> <head>`, beside `relevant` and `gate`,
+  since pr-check.sh already owns the PR check's decisions. It calls
+  `changed-targets.sh <base> <head>` (the deploy's map stays the one source for which
+  inputs rebuild which type) and prints a JSON array: the Cloud Run types with
+  `build: true`, plus `orchestrator` when `.orchestrator` is true. Compute Engine types
+  (`vms`) aren't built on PRs today and stay out.
+- **Base is the merge base.** cloud-build's `changes` diffs `BASE...HEAD`; `targets`
+  gets `git merge-base BASE HEAD`, not the base tip. A two-dot diff against a moved
+  main would count main's own changes and over-build.
+- **What forces every target.** The paths the PR build runs but the deploy doesn't:
+  `.github/workflows/cloud-build.yml`, `Makefile` (`cloud-build`, `cloud-smoke`,
+  `cloud-targets`), `scripts/cloud/bake.sh`, `scripts/cloud/new-lock.sh`,
+  `scripts/cloud/record-check.sh`, and the two scripts that make this decision,
+  `scripts/cloud/changed-targets.sh` and `scripts/cloud/pr-check.sh`, so a broken map
+  can't certify itself by skipping everything. Any of these means `changed-targets.sh
+  --all`'s list. The list lives in pr-check.sh as one array, with a comment saying why
+  each path is there.
+- **Env files.** `infra/gcp/<type>.env` alone builds nothing, as in the deploy, except
+  a new type (no job at base), which builds. This keeps the spec's reason for building
+  on PRs: a new env file's image is built before it reaches main.
+- **Lock PRs** touch only their own types' locks, so a `lock(linux)` PR builds linux
+  only; the weekly all-types lock PR builds all four.
+- **Empty matrix.** GitHub errors on an empty matrix, so `build` gets
+  `if: needs.plan.outputs.targets != '[]'`. `gate` takes the target list as a sixth
+  argument and requires `build == success` when it's non-empty and `build == skipped`
+  when it's empty; anything else fails. `plan` itself failing already fails `gate`
+  through `build`'s result.
+- **Tests that must go red when the guard goes** (AGENTS.md): a linux-lock-only diff
+  gives `["linux"]`; a tests-only or deploy.sh-only diff gives `[]`; each forcing path
+  gives every target (derive the list from `make cloud-targets`, never spell it out);
+  a new env file gives its type; `gate` fails on a skipped build with targets, and on
+  a successful or failed build with none.
+- **Docs.** specs/gcp.md "Only main deploys" ("It builds every type ...") and
+  Makefile.md's cloud-build row.
+
 #### s3 - [exec] Build only the types the PR touches
 
 Apply s2's note in `cloud-build.yml`'s `plan` job and wherever the path map lives, with
