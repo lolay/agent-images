@@ -187,6 +187,13 @@ class WorkflowTests(unittest.TestCase):
     """cloud-build.yml hands both decisions to the script, with the results
     gate needs (test_lock_watch checks gate's trigger, needs and `if`)."""
 
+    def test_a_newer_push_cancels_the_older_run_of_the_same_pull_request(self):
+        text = WORKFLOW.read_text()
+        block = text.split("\nconcurrency:\n", 1)[1].split("\n\njobs:", 1)[0]
+        self.assertIn("group: cloud-build-${{ github.event.pull_request.number }}", block,
+                      "one group per pull request, so another pull request's push cancels nothing")
+        self.assertIn("cancel-in-progress: true", block)
+
     def test_changes_asks_the_script(self):
         changes = WORKFLOW.read_text().split("\n  changes:\n", 1)[1].split("\n  check:\n", 1)[0]
         self.assertIn('changed="$(git diff --name-only "$BASE...$HEAD")"', changes)

@@ -19,6 +19,16 @@ on:
 permissions:
   contents: read
 
+# Cancel, never queue: a newer push to the pull request makes the older run's
+# `gate` moot, since main's ruleset reads `gate` on the pull request's head
+# commit, and finishing the old builds only spends runner hours. (Cloud-deploy
+# queues instead, because a cancelled deploy would leave its push undeployed.)
+# A rerun of failed jobs (lock-watch's retry) is the same run, so it is not
+# cancelled by its own group.
+concurrency:
+  group: cloud-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   changes:
     runs-on: ubuntu-24.04
