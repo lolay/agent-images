@@ -715,7 +715,7 @@ set `REBUILD=weekly` unless it also brings the hourly cron back.
 | `linux-gpu`, `3d-gpu` (m3) | About 12 to 15 min from scratch; `-gpu` types build without the Actions cache (CUDA is 4 GB of it) | `weekly` | Self-updates |
 
 The trade is build cost against how fast an image's contents move and what being
-behind costs a session. Claude, the thing that moves most, is not rebuilt for:
+behind costs a session. Claude, the thing that moves most, doesn't need a rebuild:
 on `weekly` types it updates itself at runner start, so a week-old image still runs
 today's Claude. A `nightly` type would instead run the Claude its lock baked in:
 `gcp_runner_settings` sets `CLAUDE_UPGRADE=false` for it (read from `REBUILD`, so a
