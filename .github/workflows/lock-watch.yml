@@ -15,11 +15,10 @@ name: lock-watch
 
 on:
   schedule:
-    # The hourly run: the nightly types (D4).
-    - cron: "17 8-22 * * *"
-      timezone: America/Los_Angeles
     # The weekly run: every type, 50 minutes before the weekly rebuild. Keep in
-    # step with WEEKLY below.
+    # step with WEEKLY below. No type is nightly today, so there's no hourly
+    # run; a nightly type would need its own cron here, and its class step
+    # below.
     - cron: "47 4 * * 0"
       timezone: America/Los_Angeles
   workflow_dispatch:
@@ -71,7 +70,7 @@ jobs:
           set -euo pipefail
           if [[ "$EVENT" == workflow_dispatch ]]; then class="$INPUT"
           elif [[ "$SCHEDULE" == "$WEEKLY" ]]; then class=all
-          else class=nightly; fi
+          else echo "::error::no lock class for schedule '$SCHEDULE'"; exit 1; fi
           echo "class=$class" | tee -a "$GITHUB_OUTPUT"
       - name: Resolve
         id: resolve
@@ -112,8 +111,8 @@ jobs:
           if [[ -n "$open" ]]; then
             git fetch --no-tags origin "$branch"
             # Keep the open pull request's candidates for the types this run
-            # didn't resolve (the weekly run's in an hourly run, or a type whose
-            # resolve failed), except a lock main changed since the branch left it.
+            # didn't resolve (a dispatch of one class, or a type whose resolve
+            # failed), except a lock main changed since the branch left it.
             scripts/cloud/lock-watch.sh carry out/results out/candidate origin/main "origin/$branch"
           fi
           changed="$(scripts/cloud/lock-watch.sh changed out/main out/candidate)"
@@ -228,7 +227,7 @@ jobs:
   # The open pull request already proposes what upstream offers, so no push
   # reruns its checks: a build that failed on something passing (a mirror down)
   # would hold it until upstream moved again. Rerun the failed jobs, capped in
-  # lock-watch.sh (retry_max), so a broken candidate isn't rebuilt every hour.
+  # lock-watch.sh (retry_max), so a broken candidate isn't rebuilt every run.
   retry:
     needs: resolve
     if: needs.resolve.outputs.action == 'retry'

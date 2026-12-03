@@ -231,12 +231,13 @@ Choices, carried over from [design.md](design.md):
   the same on both; a tag can trail Docker Hub's for a while after it moves.
 - **No secrets in images or sessions** ([secrets.md](secrets.md)). The runner's
   service account gets logging and the two buckets (below) only.
-- **Claude upgrades itself at start, on the weekly types for good.** A `nightly`
-  type ([Rebuild cadence](#rebuild-cadence)) is at most a day behind today, and
-  within the hour once m5's watch rebuilds it on a release; m5 then turns its
-  self-update off. A `weekly` type can be a week behind, so it keeps
+- **Claude upgrades itself at start on every type today.** Every type is `weekly`
+  ([Rebuild cadence](#rebuild-cadence)) and can be a week behind, so it keeps
   `CLAUDE_UPGRADE=true` (the shared default): about 6 s per start, against a rebuild
-  that costs up to 45 minutes. The image still installs Claude in its own last layer.
+  that costs up to 45 minutes. A `nightly` type, if one is ever added, runs the Claude
+  its lock baked in instead (`CLAUDE_UPGRADE=false`), so it needs the hourly watch
+  back too ([Watch](#watch-weekly-for-all)), or its Claude is up to a week behind with
+  no way to update. The image still installs Claude in its own last layer.
 
 Layer order, slowest-moving first, so a rebuild only redoes what changed:
 
@@ -455,8 +456,8 @@ installs the file for itself and the toolset layers (`apt-prepare.sh`, which
 installs it in the resolve's container too), the runner stage drops it with the
 snapshot, and the orchestrator build passes it in `APT_CONFIG`. apt already
 retries each download three times with backoff, and an outage longer than that is
-the workflows' to ride out (lock pull requests retry hourly, a failed deploy is
-covered by the next push or nightly build). Found on 2026-11-11, when
+the workflows' to ride out (a lock pull request's failed build is retried by the
+next watch run, a failed deploy is covered by the next push or scheduled build). Found on 2026-11-11, when
 snapshot.ubuntu.com was unreachable and builds failed with "Unable to locate
 package sudo" rather than the fetch error.
 
@@ -538,13 +539,19 @@ Homebrew installer (`HEAD`) and `gis`'s conda-forge solve (pixi, with no
 The watch never touches GCP, so there's no egress. The stock Ubuntu image it starts
 is about 30 MB, from a public registry.
 
-### Watch: hourly for `nightly` types, weekly for all
+### Watch: weekly for all
 
-`.github/workflows/lock-watch.yml`. Two schedules, both with `timezone:
-America/Los_Angeles` (schedules take a time zone since March 2026): `17 8-22 * * *`
-resolves the `nightly` types (`linux` today), and `47 4 * * 0`, 50 minutes before
-the weekly rebuild, resolves every type, so a `weekly` type's lock moves once a week.
-A dispatch takes `all`, `nightly` or `weekly`. One run at a time, queued. It never
+`.github/workflows/lock-watch.yml`. One schedule, with `timezone:
+America/Los_Angeles` (schedules take a time zone since March 2026): `47 4 * * 0`, 50
+minutes before the weekly rebuild, resolves every type, so a type's lock moves once a
+week. There was an hourly run for the `nightly` types (linux was the only one); from
+2026-11-19 to 2026-12-03 it opened 36 lock pull requests, each a full `cloud-build` of
+every type and a linux deploy, nearly all from apt snapshot moves that rebuild every
+layer, so linux moved to `weekly` and the hourly cron was retired (Owner, 2026-12-03).
+A dispatch takes `all`, `nightly` or `weekly`; the `nightly` class stays valid, so a
+type that sets `REBUILD=nightly` in its env file is resolved by a dispatch of it, but
+its own hourly cron (and a branch in the workflow's class step) would have to come back
+to resolve it on a schedule. One run at a time, queued. It never
 deploys; it only proposes a pull request:
 
 1. `resolve` (read-only `GITHUB_TOKEN`, no secrets) resolves each type in the class
@@ -568,8 +575,8 @@ deploys; it only proposes a pull request:
    the broken one is visible.
 2. If a lock pull request is open, the locks its branch changed for types this run
    didn't resolve, whether outside its class or failed, are carried into the
-   candidate (`lock-watch.sh carry`, reading `resolve`'s results), so the hourly
-   run never drops the weekly run's `gis` candidate, and a failed resolve never
+   candidate (`lock-watch.sh carry`, reading `resolve`'s results), so a dispatch of one
+   class never drops another's candidate, and a failed resolve never
    drops or closes the candidate it already has open. A lock `main` changed
    since the branch left it (a constraint change re-locked, or a rollback) is
    dropped, not carried, since the branch's copy is older than `main`'s and would
@@ -580,10 +587,11 @@ deploys; it only proposes a pull request:
    exactly this on `main`'s head (`lock-watch.sh proposed`): nothing is pushed, so
    nothing new reruns its checks. A third job, `retry` (`GITHUB_TOKEN` with Actions
    write, no key), reruns the failed jobs of its `cloud-build` run
-   (`lock-watch.sh retry`), up to four attempts in all, an hour apart. That rides
-   out an upstream outage without rebuilding a broken candidate every hour: on
-   2026-11-11 snapshot.ubuntu.com was unreachable for an afternoon, and before
-   `retry` the red pull request it left sat until upstream moved again.
+   (`lock-watch.sh retry`), up to four attempts in all, one per watch run. With only
+   the weekly run that is a week apart, so a lock pull request that fails on an upstream
+   outage (on 2026-11-11 snapshot.ubuntu.com was unreachable for an afternoon, and before
+   `retry` the red pull request it left sat until upstream moved again) waits for the
+   next Sunday, or for a dispatch of the watch.
 4. Something moved: `propose` (environment `lock-bot`) commits the moved locks onto
    `main`'s head as `lock/watch` and opens the pull request, or refreshes the open
    one (unless `main`'s head, read again, already holds every one of them: then it
@@ -611,7 +619,7 @@ either way the next watch run rebases the lock onto it.
 The lock on `main` is the desired state, and the deploy makes Cloud Run match it. If
 a deploy fails after merge (the Cloud Run smoke catching what the hosted runner
 couldn't, such as the GPU or the mounts), `main` is ahead of what's live until it's
-fixed: the failed run notifies, and the nightly build retries.
+fixed: the failed run notifies, and the next scheduled build retries.
 
 The pull request needs a GitHub App token, not `GITHUB_TOKEN`: a pull request opened
 with `GITHUB_TOKEN` doesn't start other workflows, so its checks would never run. A
@@ -647,8 +655,9 @@ The token is minted in the script (a JWT signed with `openssl`, then
 permissions), not by `actions/create-github-app-token`: it's about 30 lines, and it
 keeps the key out of a third-party action.
 
-Expect one or two lock pull requests a day, each merging itself within the build's
-time: Claude most weekdays, apt security updates a few times a week, Homebrew less.
+Expect one lock pull request a week (the Sunday run), merging itself within the
+build's time, carrying whatever moved in the week: Claude, apt security updates,
+Homebrew. A dispatch opens one sooner.
 
 ### Deploy: build, smoke, promote
 
@@ -697,20 +706,23 @@ no-cache build promoted the same way as a push's. A type without `REBUILD` is
 
 | Image | Rebuild cost | `REBUILD` | Claude between builds |
 | --- | --- | --- | --- |
-| `linux` | Minutes; Claude is the last layer | `nightly`: 04:07 Pacific, Tuesday to Saturday, after the weekday's Claude releases | Locked: the watch moves it within the hour, and sessions don't update it (`CLAUDE_UPGRADE=false`, m5) |
-| Orchestrator | A minute or two | Rides `nightly` (not a type, so no env file) | Baked in, the newest at each build (no lock: `docker-bake.hcl`'s `ORCHESTRATOR_CLAUDE_VERSION`, resolved by `lock.sh orchestrator-claude`); rebuilt nightly |
+| Orchestrator | A minute or two | Rides `nightly` (not a type, so no env file): 04:07 Pacific, Tuesday to Saturday, after the weekday's Claude releases | Baked in, the newest at each build (no lock: `docker-bake.hcl`'s `ORCHESTRATOR_CLAUDE_VERSION`, resolved by `lock.sh orchestrator-claude`); rebuilt nightly |
+| `linux` | Minutes cached, but a moved apt snapshot rebuilds every layer | `weekly` (Owner, 2026-12-03; was `nightly`) | Self-updates |
 | `gis` | 9 GB, most of the Actions cache's 10 GB; conda-forge moves slowly | `weekly`: 05:37 Pacific, Sunday | Self-updates |
 | `android` | About 45 min of Packer with no layer cache, the disk capture and a smoke VM; about $0.50 in GCP | `weekly` | Self-updates |
 | `linux-gpu`, `3d-gpu` (m3) | About 12 to 15 min from scratch; `-gpu` types build without the Actions cache (CUDA is 4 GB of it) | `weekly` | Self-updates |
 
 The trade is build cost against how fast an image's contents move and what being
-behind costs a session. Claude, the thing that moves most, is locked on `nightly`
-types: the hourly watch proposes each release, and `gcp_runner_settings` sets
-`CLAUDE_UPGRADE=false` for them (read from `REBUILD`, so a type moved to `weekly`
-gets self-update back, and only for `BACKEND=run`: the watch locks no compute
-type's Claude, so one keeps updating itself whatever its class). On `weekly` types it updates itself at runner start, so a
-week-old `android` or `gis` image still runs today's Claude; what a week costs it is apt and Homebrew updates, which a session with
-`sudo` (`android`) or Homebrew (all) can pull when it needs one. Every type still
+behind costs a session. Claude, the thing that moves most, is not rebuilt for:
+on `weekly` types it updates itself at runner start, so a week-old image still runs
+today's Claude. A `nightly` type would instead run the Claude its lock baked in:
+`gcp_runner_settings` sets `CLAUDE_UPGRADE=false` for it (read from `REBUILD`, so a
+type moved to `weekly` gets self-update back, and only for `BACKEND=run`: the watch
+locks no compute type's Claude, so one keeps updating itself whatever its class).
+No type is `nightly` today. What a week costs a `weekly` image is apt and Homebrew
+updates, and apt security updates in particular: they reach `linux` weekly, not daily,
+and a Cloud Run session can't `apt-get upgrade` them (no `sudo`; Homebrew can still
+pull a tool). A session with `sudo` (`android`) can pull apt updates when it needs one. Every type still
 rebuilds on any push that touches its inputs ([above](#what-a-push-to-main-deploys)).
 `android` included: a runner fix in `images/shared` reaches every type, not only
 the cheap ones.
@@ -720,9 +732,8 @@ deploy, and keeps the "track latest" promise even if a check is wrong. Before m5
 the only way apt and Homebrew updates reach an image that nothing has pushed to.
 With m5, every scheduled build builds from the lock on `main`, without the
 layer cache: it moves nothing the lock pins (the base, apt, Claude, the
-toolchains), and picks up what it can't (Homebrew, the installers). The hourly
-watch covers `nightly` types; a weekly watch run covers every type, so a `weekly`
-type's lock moves once a week.
+toolchains), and picks up what it can't (Homebrew, the installers). The weekly
+watch run covers every type, so a type's lock moves once a week.
 
 A scheduled run can displace a push run waiting in the deploy's `concurrency` queue
 (GitHub keeps one pending run); the next push covers it, since `plan` diffs against
@@ -792,7 +803,7 @@ it's fixed. How, per source:
 | apt package | `name=version  # pinned: <issue URL> snapshot=<id>` in `packages.txt` (or `build-packages.txt`), the id a snapshot.ubuntu.com timestamp whose index has that version | A snapshot's index lists each pocket's current version alone, so once Ubuntu replaces an update, the type's snapshot no longer has it (checked 2026-11-15: `noble-updates` had openssl `3.0.13-0ubuntu3.6` at 20260101T000000Z and only `3.0.13-0ubuntu3.16` at 20261101T000000Z). `snapshot=` resolves and installs that package from its own snapshot, and everything else keeps moving ([The lock](#the-lock)). Pin a package's same-version siblings too (`libssl3t64` with `openssl`): an exact-version dependency isn't pinned for you. Without `snapshot=`, the pin resolves against today's archive and holds only while Ubuntu keeps that version. To hold all of apt still, freeze the snapshot timestamp in the lock |
 | Homebrew formula | A versioned formula if one exists (`python@3.12`), else `brew extract --version=X <formula> lolay/tap` and name `lolay/tap/<formula>@X` in the Brewfile | `brew pin` doesn't help a fresh build. An extracted formula has no bottle, so it builds from source. The watch doesn't report a Homebrew pin: the lock records the formula the Brewfile names, with no `pinned` line, so the pin's issue is what tracks it; remove the pin when the issue closes |
 | `lolay/tap` formula | Revert in the tap, or add a versioned formula there | It's ours |
-| Claude Code | `CLAUDE_VERSION=2.1.317` (a version) | The runner types only: the orchestrator always takes the newest Claude, from its own `ORCHESTRATOR_CLAUDE_VERSION` in `docker-bake.hcl`, which no pin reaches (Owner, 2026-11-20, #83, r3.f22); the deploy's check of its flags (`check-orchestrator-flags.sh`) is what guards it. The lock holds Claude at that version, and the watch reports the pin. `stable` isn't a pin: it's a channel the watch follows, as it follows the default `latest`, resolving it each run to the version it names, with no `pinned` line; only a numbered `CLAUDE_VERSION` is a pin. `nightly` types already run with `CLAUDE_UPGRADE=false`; a `weekly` type still updates itself at start, past the pin, and has no setting to stop it yet: add one (an env file key read by `gcp_runner_settings`) if a weekly pin is ever needed |
+| Claude Code | `CLAUDE_VERSION=2.1.317` (a version) | The runner types only: the orchestrator always takes the newest Claude, from its own `ORCHESTRATOR_CLAUDE_VERSION` in `docker-bake.hcl`, which no pin reaches (Owner, 2026-11-20, #83, r3.f22); the deploy's check of its flags (`check-orchestrator-flags.sh`) is what guards it. The lock holds Claude at that version, and the watch reports the pin. `stable` isn't a pin: it's a channel the watch follows, as it follows the default `latest`, resolving it each run to the version it names, with no `pinned` line; only a numbered `CLAUDE_VERSION` is a pin. A `nightly` type would run with `CLAUDE_UPGRADE=false`, but none is nightly today: every type is `weekly` and updates itself at session start, past the pin, and has no setting to stop it yet: add one (an env file key read by `gcp_runner_settings`) if a weekly pin is ever needed. Until then a pin holds the image's Claude, not a session's |
 | Rust toolchain | `RUST_TOOLCHAIN=1.91.0` (a version) or `1.91` (a minor line) in `images/toolsets/rust/install.sh` | The watch resolves within it: a minor line still takes patch releases |
 | Terraform | `TERRAFORM_VERSION=1.14.2` (a version) or `~> 1.14.0` (the 1.14 line) in `images/toolsets/terraform/install.sh` | `~>` means what it means to HashiCorp and tenv, which take the constraint as is where the lock doesn't reach: `~> 1.14.0` is >= 1.14.0, < 1.15.0, and holds the 1.14 line; `~> 1.14` is >= 1.14, < 2.0, and takes any 1.x from 1.14 on. The watch resolves within it |
 | Type tool from a release | Its `*_VERSION` default in the script that reads it, beside its `*_RELEASES` (the release rows of the lock table) | |
@@ -1110,7 +1121,7 @@ Stop hook that already asks Claude to push covers the rest.
 The figure is worked out at deploy, not baked into the image, because it depends on
 the job's resources (CPU, memory, GPU, scratch disk), which change in
 `infra/gcp/<type>.env` without an image build. Every deploy, which includes every
-image build and the nightly one:
+image build and the scheduled one:
 
 1. reads the type's resources from its env file;
 2. looks up the current prices for them in `us-central1` from the Cloud Billing
@@ -1688,11 +1699,12 @@ Pull request lolay/agent-images#48, 2026-11-06.
 ### m5 - Dependency watch
 
 The lock files (Homebrew recorded, never pinned; the base digest, the apt snapshot,
-Claude, Rust and Terraform pinned), the hourly watch opening one auto-merging pull
-request per run for `nightly` types, gated by m4's build and functional smoke, the
+Claude, Rust and Terraform pinned), the watch opening one auto-merging pull
+request per run (hourly for the `nightly` type, `linux`, when m5 landed; weekly for
+all since 2026-12-03, [Watch](#watch-weekly-for-all)), gated by m4's build and functional smoke, the
 narrowed lock bot, the scheduled rebuilds building from the lock, the cleanup policy
 out of dry run, and `make cloud-lock`; with the watch in place, turn off Claude's
-self-update at start (`CLAUDE_UPGRADE=false`) on the `nightly` types only
+self-update at start (`CLAUDE_UPGRADE=false`) on the `nightly` types only (none now)
 ([Rebuild cadence](#rebuild-cadence)). The schedules themselves already run. Needs m4.
 
 - Handoff: [handoffs/handoff-m5-dependency-watch.md](handoffs/handoff-m5-dependency-watch.md).

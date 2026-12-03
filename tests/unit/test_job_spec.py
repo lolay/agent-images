@@ -82,7 +82,7 @@ class JobSpecTests(unittest.TestCase):
                 "CLAUDE_EXIT_IF_UNUSED_MIN": "60",
                 "CLAUDE_RELEASE_IDLE_SESSION_MIN": "60",
                 "CLAUDE_KILL_SESSION_AFTER_MIN": "480",
-                "CLAUDE_UPGRADE": "false",
+                # No CLAUDE_UPGRADE: linux is weekly, so Claude updates itself at start.
             },
         )
 
