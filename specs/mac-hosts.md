@@ -32,7 +32,11 @@ Sizing comes from the repo's defaults: two VMs at `VM_CPU=4` and `VM_MEMORY_GB=1
 the orchestrator. That makes 32 GB the right amount and 24 GB the floor (with
 `VM_MEMORY_GB=10`). For disk, the image is about 150 GB. A rollout holds the old and new
 image at once until `make image-prune`, and the VMs' writes are copy-on-write on top,
-so 512 GB works and 1 TB gives headroom. Run hosts don't build (see "Images" below), so
+so 512 GB works and 1 TB gives headroom. Measure first: `du -sh ~/.tart` on a host
+that runs today. A mini that runs short takes its own external NVMe drive (2 TB in a USB4
+enclosure, about $200 to $250) with `TART_HOME` pointed at it. VM disks can't live on
+shared network storage: Tart's copy-on-write clones work only within one local volume,
+and the VMs need local disk speed. Run hosts don't build (see "Images" below), so
 build memory doesn't count.
 
 Prices checked 2026-12-07: Apple's list prices from
@@ -57,6 +61,13 @@ Apple silicon Macs run headless: with no monitor attached, macOS creates a virtu
 display, and Tart guests have their own displays. A host doesn't need a monitor to run
 VMs. What a KVM gives you is a screen when Screen Sharing can't reach the host: a stuck
 update, the network down, first setup.
+
+The pick is the lean setup: a dummy plug per mini, Screen Sharing and SSH, and a spare
+monitor and keyboard for the rare day Screen Sharing can't reach a host. That's what
+most Mac mini clusters run. An IP KVM buys less on a Mac than on a PC: there's no
+firmware screen, and Recovery needs a hand on the power button. Add the KVM switch
+only if you sit at the minis, and the IP KVM only if they're somewhere you can't
+walk to.
 
 | Item | Pick | Price seen | Why |
 | --- | --- | --- | --- |
