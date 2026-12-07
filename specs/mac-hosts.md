@@ -297,11 +297,14 @@ to the 90 GB on disk: it sets what each rollout downloads per host. If Q2 picks 
   without a per-host setting. (b) M6, 24 GB, 512 GB, $1,299, with `VM_MEMORY_GB=10`:
   saves $200 a mini, at the cost of tighter VMs. (c) M6, 32 GB, 1 TB, $1,799: only if
   a rollout runs out of disk at 512 GB.
-- **Q2. Which registry for `make publish`?** (a) A private GitHub Container Registry
-  package in `lolay` (Recommended): no new service, and `tart push` and `tart pull`
-  use `gh`'s login. Check GHCR's current storage and transfer billing for private
-  packages against the measured image size first. (b) GCP Artifact Registry in the
-  existing project: storage is cheap, but every pull leaves GCP over the internet, at
-  about $0.12 a GB, per host, per rollout. (c) No registry, build on every host: no
-  cost, but each build takes a VM slot for about an hour, and the 16 GB iMac can't
-  build at all.
+- **Q2. Which registry for `make publish`?** Each rollout downloads the pushed image
+  (smaller than its 90 GB on disk, since Tart compresses it; s3 measures it) once per host.
+  (a) A private GitHub Container Registry package in `lolay` (Recommended): no new
+  service, and `tart push` and `tart pull` log in with `gh`. Check GitHub's current
+  storage and transfer billing for private container packages against the pushed size
+  first. (b) A registry on the MacBook, on the LAN: free and fast with every host on
+  one desk, but it's a service to run, and rollouts wait while the laptop is away.
+  (c) GCP Artifact Registry in the existing project: storage is cheap, but every pull
+  leaves GCP over the internet at about $0.12 a GB, per host, per rollout. (d) No
+  registry, build on every host: no cost, but each build takes a VM slot for about an
+  hour, and the 16 GB iMac can't build at all.
