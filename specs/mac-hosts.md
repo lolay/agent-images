@@ -1,8 +1,10 @@
 # Mac run hosts
 
 Status: draft, 2026-12-07. Next: the Owner's review. Owner: needed, approval.
+Run branch: `run/mac-hosts`
+Root: none yet
 Handle: dipper
-Budget: about $35 for the run (API-equivalent). Spent: none.
+Budget: about $60 for the run (API-equivalent). Spent: none.
 
 ## Goal
 
@@ -16,10 +18,14 @@ Scheduling across hosts already works: each host runs its own orchestrator again
 same `mac` environment, and runner labels carry the host's name
 (`RUNNER_LABEL_PREFIX`).
 
-Before buying, measure. Today the hosts log each VM's lifetime but nothing reports how
-many sessions ran, for how long, or how often every slot was busy. m1 records that, and
-its "minutes with every slot busy" and "sessions refused" figures show when another mini
-is worth buying, and how many.
+Before buying, measure. Today the hosts log each VM's lifetime, but nothing reports how
+many sessions ran, how long they took, or how long sessions waited for a free slot.
+m1 sends that to Google Cloud: the orchestrator's own Prometheus metrics (queue depth
+and queue wait) and each session's Claude Code OpenTelemetry (sessions, active time,
+cost, and an event per API request and tool call). Queue wait is the number that says
+when another mini is worth buying. This is the Owner's own (lolay) GCP project first;
+the collector's exporter is a setting, so Agerpoint can later point the same setup at
+Datadog.
 
 Not planned: fleet-wide make targets (`fleet-status`, `fleet-rollout` over SSH). With
 three to six hosts, a rollout is one `make image-pull` and `make runner-stop` per host.
@@ -118,19 +124,20 @@ gap": build on the MacBook, `make publish` to `REGISTRY`, then on each run host
 ## Shape
 
 Creates:
-- `scripts/runner-usage.sh`: the report reads a new log and has no existing home; `vm-status.sh` is live state, not history
-- `tests/unit/test_runner_usage.py`: tests for the new script, beside the other host-script tests
-- `tests/unit/fixtures/usage.jsonl` (guess): the report's fixture
+- `scripts/telemetry-service.sh`: installs and runs the collector as a LaunchAgent; it holds a key file, so it doesn't belong inside the orchestrator's service script
+- `scripts/telemetry/otelcol.yaml`: the collector's one config; nothing in the repo configures a collector today
+- `tests/unit/test_telemetry_service.py`: tests for the new service script, beside `test_host_runners.py`
 Modifies:
-- `scripts/lib.sh`
-- `hooks/spawn-runner`
-- `scripts/runner-once.sh`
-- `tests/unit/test_spawn_runner.py`
-- `tests/unit/test_host_runners.py` (guess: runner-once coverage)
+- `scripts/cloud/` (guess: where service accounts are created)
+- `scripts/vm-configure.sh`
+- `vms/example-claude.env`
 - `Makefile`
 - `Makefile.md`
-- `triage.yaml`
 - `.env.example`
+- `triage.yaml`
+- `docs/versions.md`
+- `tests/unit/test_host_runners.py` (guess: vm-configure coverage)
+- `tests/sessions/mac.md`
 - `runbooks/mac-host.md`
 - `runbooks/rebuild.md`
 - `runbooks/README.md`
@@ -139,49 +146,98 @@ Modifies:
 
 ## Execution
 
-Recommended: this session, Sonnet high (`[exec]` is the highest tier). One repo, one PR of about 400 lines, 5 steps in 2 prospective waves (m1 code, m2 docs), no `[deep]` or `[xdeep]` (rule 1, direct-sized by waves).
-Runner-up: personal-plan-orchestrate, Opus high, with m1 and m2 as two PRs, if the diff passes about 400 changed lines or Q3's signal needs a design of its own.
+Recommended: personal-plan-orchestrate, Opus high. One repo, 7 steps, all `[exec]` but one `[fast]`, no `[deep]` or `[xdeep]`. It lands as two PRs that split by risk (rule 2): m1 adds a service account and a credential on the host (`[security]`), m2 is runbook and doctor text. The two touch different files, so they can run at once.
+Runner-up: this session (Execute), Sonnet high, as one PR, if you'd rather review the credential and the runbook text together than pay for a root.
+
+## PRs
+
+| # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
+|---|---|---|---|---|---|---|---|
+| 1 | - | `feature/m1-runner-telemetry` | `main` | m1.s1-s4 | `[check]` `[security]` | - | |
+| 2 | - | `feature/m2-headless-mac-hosts` | `main` | m2.s1-s3 | `[skim]` | - | |
+
+## Decision log
+
+None yet.
+
+## Deviations
+
+None yet.
+
+## Check-in queue
+
+None yet.
 
 ## Steps
 
-### ⬜ m1 - Usage report
+### ⬜ m1 - Runner telemetry
 
-`make runner-usage` on a run host says, per day: sessions, session-hours, the
-average and longest session, peak concurrent sessions, minutes with every slot busy,
-and sessions refused because every slot was busy.
+Each Mac host sends its orchestrator's metrics and its sessions' Claude Code telemetry
+to Google Cloud, and the runbook's queries answer: sessions a day, how long they ran,
+busy slots over time, and how long sessions waited for a slot.
 
-#### ⬜ s1 - [exec] Usage events
+#### ⬜ s1 - [exec] Telemetry identity
 
-Add a `usage_event <event> key=value...` helper to [scripts/lib.sh](../scripts/lib.sh)
-that appends one JSON line to `build/logs/usage.jsonl`: UTC time, host label
-(`RUNNER_LABEL_PREFIX`), the event, and its fields. Callers:
+A service account in the project [infra/gcp/project.env](../infra/gcp/project.env)
+names, `runner-telemetry`, with only `roles/monitoring.metricWriter` and
+`roles/logging.logWriter`, created where the repo already creates service accounts
+(find it under `scripts/cloud/`; [specs/gcp.md](gcp.md) says how identities are
+granted). Its key lives in the host Keychain (`make secret-set NAME=gcp-telemetry-key`,
+which reads stdin) and reaches the collector only as a mode-0600 file that the
+collector's service script writes at start. It is never in the repo, a VM or a log.
+First check the org policy `iam.disableServiceAccountKeyCreation` on the project. If
+it's enforced, stop and ask the Owner (a project exception, or another route) before
+creating anything. This step is the `[security]` area of the PR. Check: the account
+has exactly the two roles; `make pre-commit`.
 
-- [hooks/spawn-runner](../hooks/spawn-runner): `spawned` (vm, order id, session id when
-  the orchestrator sets one), and `refused` (max) where it fails with "all runner VMs
-  are busy".
-- [scripts/runner-once.sh](../scripts/runner-once.sh): `session_started` (vm, session
-  id) when its wait loop first sees the VM serving a session, by the signal Q3 settles,
-  and `vm_deleted` (vm) next to its "deleted" log line.
+#### ⬜ s2 - [exec] Collector on each host
 
-Never write the work order or anything from it beyond the ids the hook already logs.
-A failed write must not fail the hook or the runner job. Tests: extend
-[tests/unit/test_spawn_runner.py](../tests/unit/test_spawn_runner.py) for `spawned`
-and `refused`, and add runner-once coverage for `session_started` and `vm_deleted`.
-Each test fails when its write is removed (AGENTS.md "Tests that can fail"). Check:
-`make pre-commit`.
+The OpenTelemetry Collector, contrib build (it has the Google exporters), run as a
+host LaunchAgent the way [scripts/orchestrator-service.sh](../scripts/orchestrator-service.sh)
+runs the orchestrator: `make telemetry-install`, `telemetry-uninstall`,
+`telemetry-status`. Install it from Homebrew if a formula exists, else from the
+project's darwin arm64 release. Record where its version is set in
+[docs/versions.md](../docs/versions.md), and add a `triage.yaml` check in the run host
+profile, so `make doctor` finds it missing. One config file, `scripts/telemetry/otelcol.yaml`:
 
-#### ⬜ s2 - [exec] `make runner-usage`
+- Receivers: a Prometheus scrape of the orchestrator's `/metrics` on
+  `127.0.0.1:$ORCHESTRATOR_HEALTH_PORT`, and OTLP over HTTP bound to Tart's host
+  address only (192.168.64.1:4318, never 0.0.0.0). VMs reach it with no credential.
+- Processors: batch, and a resource processor that adds `runner.host`
+  (`RUNNER_LABEL_PREFIX`).
+- Exporters: picked by `TELEMETRY_BACKEND` in `.env`. Only `gcp` is built now:
+  `googlemanagedprometheus` for metrics and `googlecloud` for logs. Datadog later is
+  a new exporter block and a value, not a code change.
 
-Add `scripts/runner-usage.sh` and a `runner-usage` target (`SINCE=7d` default) that
-reads `build/logs/usage.jsonl` with bash and awk, since run hosts don't require
-python3 or jq ([mac-host.md](../runbooks/mac-host.md), "Requirements"). It prints one row
-a day plus a total for the columns m1 names. A session's length runs from
-`session_started` to its VM's `vm_deleted`, so standby time doesn't count. "Every slot
-busy" is time with `RUNNER_MAX` VMs in a session at once. Document the target in
-[Makefile.md](../Makefile.md) and add a short "Usage" section to
-[runbooks/mac-host.md](../runbooks/mac-host.md) saying to run it on each host and what
-to read for the buy decision. Test it against a fixture `usage.jsonl` covering a
-standby VM, overlapping sessions and a refusal. Check: `make pre-commit`.
+Document the new targets and settings in [Makefile.md](../Makefile.md) and
+[.env.example](../.env.example). Tests: the service script's plist and key-file
+handling with fakes for `security` and `launchctl` (AGENTS.md "Test fakes"), and the
+key file's mode. Check: `make pre-commit`.
+
+#### ⬜ s3 - [exec] Sessions send Claude Code telemetry
+
+In [vms/example-claude.env](../vms/example-claude.env), whose lines reach every session
+as environment variables: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_METRICS_EXPORTER=otlp`,
+`OTEL_LOGS_EXPORTER=otlp`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`,
+`OTEL_EXPORTER_OTLP_ENDPOINT=http://192.168.64.1:4318`. Leave prompt and response text
+redacted, the default. [scripts/vm-configure.sh](../scripts/vm-configure.sh) appends
+`OTEL_RESOURCE_ATTRIBUTES=runner.host=<prefix>,runner.vm=<vm>` per VM. The docs don't
+say outright that sessions on a self-hosted runner export OTLP, so add a check to
+[tests/sessions/mac.md](../tests/sessions/mac.md): after a session,
+`claude_code.session.count` shows in Metrics Explorer with its `runner.vm`. Tests:
+vm-configure writes the attribute line for each VM. Check: `make pre-commit`.
+
+#### ⬜ s4 - [exec] Queries in the runbook
+
+A "Usage" section in [runbooks/mac-host.md](../runbooks/mac-host.md) with the queries
+the Owner runs, each with what it answers: PromQL in Cloud Monitoring for sessions a
+day, queue depth and queue wait (the orchestrator's `queue_pending_sessions` and
+`session_queue_wait_seconds`), and SQL in Log Analytics over the events for each
+session's wall-clock length (first to last event per `session.id`) and busy slots per
+host over time (sessions open at once). Check the metric names against what the
+collector actually exports, from a real host's output pasted by the Owner, before
+writing them down. Add the GCP cost per month at this volume, from Google's pricing
+pages, to this spec's "Costs and payback". Check: `make pre-commit`.
 
 ### ⬜ m2 - Headless Mac mini hosts
 
@@ -236,7 +292,7 @@ to the 90 GB on disk: it sets what each rollout downloads per host. If Q2 picks 
 
 ## Open questions
 
-- **Q1. Which Mac mini?** (a) M6, 32 GB, 512 GB, $1,499 (Recommended): runs two VMs
+- **Q1. Which Mac mini?** Answered: (a), 2026-12-07 (the image measured 90 GB on disk, so 512 GB is enough). (a) M6, 32 GB, 512 GB, $1,499 (Recommended): runs two VMs
   at the repo's default 12 GB with room for the host, and is the cheapest per session
   without a per-host setting. (b) M6, 24 GB, 512 GB, $1,299, with `VM_MEMORY_GB=10`:
   saves $200 a mini, at the cost of tighter VMs. (c) M6, 32 GB, 1 TB, $1,799: only if
@@ -249,11 +305,3 @@ to the 90 GB on disk: it sets what each rollout downloads per host. If Q2 picks 
   about $0.12 a GB, per host, per rollout. (c) No registry, build on every host: no
   cost, but each build takes a VM slot for about an hour, and the 16 GB iMac can't
   build at all.
-- **Q3. What marks a session start on a runner VM?** m1.s1 needs to know when a
-  standby VM starts serving a session. (a) Poll the guest runner's `/healthz` in
-  runner-once's wait loop (Recommended, if it reports a session): it's already
-  reached with `tart exec curl` (`make vm-status`), and polling once a minute is
-  accurate enough. (b) Watch the guest runner's log (`build/logs/runner-N.guest.out`)
-  for the line it writes when it claims a session. To decide, paste the output of
-  `make vm-status VM="runner-1 runner-2"` taken while one VM is in a session and the
-  other is on standby, plus the guest log lines around a session start.
