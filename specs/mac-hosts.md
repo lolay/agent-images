@@ -62,20 +62,16 @@ display, and Tart guests have their own displays. A host doesn't need a monitor 
 VMs. What a KVM gives you is a screen when Screen Sharing can't reach the host: a stuck
 update, the network down, first setup.
 
-The pick is the lean setup: a dummy plug per mini, Screen Sharing and SSH, and a spare
-monitor and keyboard for the rare day Screen Sharing can't reach a host. That's what
-most Mac mini clusters run. An IP KVM buys less on a Mac than on a PC: there's no
-firmware screen, and Recovery needs a hand on the power button. Add the KVM switch
-only if you sit at the minis, and the IP KVM only if they're somewhere you can't
-walk to.
+The Owner's pick (2026-12-07): the spare monitor, a 4-port KVM switch, and a compact
+wired keyboard with a built-in touchpad. No IP KVM: it buys less on a Mac than on a PC,
+because there's no firmware screen and Recovery needs a hand on the power button.
 
 | Item | Pick | Price seen | Why |
 | --- | --- | --- | --- |
-| KVM switch | 4-port HDMI + USB KVM with EDID emulation on every port | $130 to $325 ([generic, Newegg](https://www.newegg.com/p/1DJ-00Z3-000Y4) to [IOGEAR](https://iogear.com/products/gcs1794mdpkit)) | With EDID emulation, every Mac sees a monitor all the time, even when the switch isn't on it. That is the "emulator when the KVM isn't attached" job, so no separate dummy plugs. Check the spec sheet says emulation is per port, not just on the active one |
-| IP KVM (optional) | [GL.iNet Comet](https://www.techradar.com/pro/phone-communications/gl-inet-comet-gl-rm1-review) on the KVM's console output | About $90 to $105 ([guide](https://computingforgeeks.com/best-ip-kvm-homelab/)) | Remote screen and keyboard for whichever Mac the switch is on, and switch ports with the KVM's keyboard hotkeys. Only worth it if the minis aren't where you sit. [PiKVM V4 Mini](https://shop.pimoroni.com/en-eu/products/pikvm-v4-mini) (about $275) if you want more features |
-| Rack | A 10-inch desktop rack, 8U, with a 2U Mac mini shelf per mini and 1U for the KVM | About $150 to $300 all in; shelves vary most ([DeskPi RackMate review](https://www.servethehome.com/deskpi-rackmate-t0-4u-10in-rack-mini-review/), [3D-printed 2U M4 mounts](https://www.etsy.com/listing/4313008582/)) | Four minis and the KVM fit in about 9U, roughly 12 by 12 by 16 inches. 2U shelves leave the bottom air intake clear. Don't stack minis directly on each other, since that blocks the intake. A plain shelf with four minis side by side (20 inches wide) costs nothing |
+| KVM switch | 4-port HDMI + USB KVM with EDID emulation on every port, and a USB 2.0 hub or pass-through port | $130 to $325 ([generic, Newegg](https://www.newegg.com/p/1DJ-00Z3-000Y4) to [IOGEAR](https://iogear.com/products/gcs1794mdpkit)) | With EDID emulation, every Mac sees a monitor even when the switch isn't on it, so no dummy plugs. Check the spec sheet says emulation is per port. Plug the keyboard into the hub or pass-through port: a keyboard with a touchpad is a composite USB device, and KVM keyboard-emulation ports usually pass only the keys |
+| Keyboard | Compact wired keyboard with a touchpad: [Adesso AKB-410UB SlimTouch Mini](https://www.walmart.com/ip/13214994), or the [Perixx PERIBOARD-515H](https://www.newegg.com/p/32N-04VW-002F5) | About $47 to $50 | One cable and one small footprint for keyboard and pointer |
+| Rack (optional) | A 10-inch desktop rack, 8U, with a 2U Mac mini shelf per mini and 1U for the KVM | About $150 to $300 all in; shelves vary most ([DeskPi RackMate review](https://www.servethehome.com/deskpi-rackmate-t0-4u-10in-rack-mini-review/), [3D-printed 2U M4 mounts](https://www.etsy.com/listing/4313008582/)) | Four minis and the KVM fit in about 9U, roughly 12 by 12 by 16 inches. 2U shelves leave the bottom air intake clear. Don't stack minis directly on each other. A plain shelf with four minis side by side (20 inches wide) costs nothing |
 | Cables | USB-A to USB-C adapters for the KVM's USB leads | About $15 | The M4 chassis has only USB-C. Check that the M6 is the same |
-| Dummy plug (no KVM only) | HDMI EDID dummy plug | About $10 each | Only if you skip the KVM and Screen Sharing comes up at a bad resolution |
 
 Mounts made for the M4 Mac mini fit the M6 only if it kept the M4's 5 by 5 inch
 chassis. Check that before you order shelves. A UPS is optional: after a power cut, a
@@ -84,17 +80,17 @@ sessions requeue.
 
 ### Costs and payback
 
-| | Lean | Desk kit | Desk kit + IP KVM |
-| --- | --- | --- | --- |
-| One-time, shared | $0 | About $300 (KVM $150, rack $150) | About $400 |
-| Per mini | $1,515 (mini, adapter) | $1,555 (plus a shelf) | $1,555 |
-| Four minis | About $6,060 | About $6,520 | About $6,620 |
+| | Without the rack | With the rack |
+| --- | --- | --- |
+| One-time, shared | About $200 (KVM $150, keyboard $50) | About $350 (plus the rack, $150) |
+| Per mini | $1,515 (mini, adapter) | $1,555 (plus a shelf) |
+| Four minis | About $6,260 | About $6,570 |
 
 Power is about $3 a month per mini (around 25 W average).
 
 The payback compares one mini, two sessions, with buying the same two sessions
-elsewhere, using the desk kit's per-mini cost plus a quarter of the shared kit
-(about $1,630):
+elsewhere, using the per-mini cost with the rack plus a quarter of the shared cost
+(about $1,640):
 
 | Compared with | Rate (unverified, check first) | Monthly cost of two sessions | Payback |
 | --- | --- | --- | --- |
