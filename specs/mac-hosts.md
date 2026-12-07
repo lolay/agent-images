@@ -30,10 +30,12 @@ Build them when a rollout across the hosts becomes a chore, or past six hosts.
 Sizing comes from the repo's defaults: two VMs at `VM_CPU=4` and `VM_MEMORY_GB=12`
 ([Makefile.md](../Makefile.md)), so 24 GB for the VMs plus about 8 GB for macOS, Tart and
 the orchestrator. That makes 32 GB the right amount and 24 GB the floor (with
-`VM_MEMORY_GB=10`). For disk, the image is about 150 GB. A rollout holds the old and new
-image at once until `make image-prune`, and the VMs' writes are copy-on-write on top,
-so 512 GB works and 1 TB gives headroom. Measure first: `du -sh ~/.tart` on a host
-that runs today. A mini that runs short takes its own external NVMe drive (2 TB in a USB4
+`VM_MEMORY_GB=10`). For disk, `agent-macos` takes about 90 GB (`tart list`'s Size,
+measured 2026-12-07 on the MacBook; its virtual disk is about 140 GB). A run host
+holds one image, two during a rollout until `make image-prune`, plus the runner VMs'
+copy-on-write writes and macOS itself: about 270 GB at the peak, which leaves a
+512 GB mini about 190 GB free. `du` overstates this, since it counts each clone in
+full. A mini that runs short takes its own external NVMe drive (2 TB in a USB4
 enclosure, about $200 to $250) with `TART_HOME` pointed at it. VM disks can't live on
 shared network storage: Tart's copy-on-write clones work only within one local volume,
 and the VMs need local disk speed. Run hosts don't build (see "Images" below), so
@@ -226,9 +228,9 @@ In [runbooks/rebuild.md](../runbooks/rebuild.md), turn "Roll out without a gap"'
 paragraph into a short "Several hosts" subsection: build and `make publish` on the
 build host, then on each run host change `IMAGE_REF`, run `make image-pull`, then
 `make runner-stop` between sessions, then `make image-prune`. Use the registry from Q2,
-and in [.env.example](../.env.example) give a `REGISTRY` example for it. Record the
-measured pushed size of `agent-macos` in this spec's "Hardware" in place of "about 150
-GB". If Q2 picks a registry new to the repo, add a [docs/versions.md](../docs/versions.md) or
+and in [.env.example](../.env.example) give a `REGISTRY` example for it. Add the
+measured pushed (compressed) size of `agent-macos` to this spec's "Hardware", next
+to the 90 GB on disk: it sets what each rollout downloads per host. If Q2 picks a registry new to the repo, add a [docs/versions.md](../docs/versions.md) or
 [Makefile.md](../Makefile.md) line only where a setting changes. Check: links resolve, and
 `make pre-commit` passes.
 
