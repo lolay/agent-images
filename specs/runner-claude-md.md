@@ -1,6 +1,7 @@
 # Runner image CLAUDE.md: machine facts only
 
-Status: draft, 2026-12-08. Next: the Owner's review. Owner: needed, approval.
+Status: approved 2026-12-08, not started. Owner: not needed.
+Branch: `claude/charming-rubin-95k8mv`
 Handle: harbor
 Budget: about $2 for the run (API-equivalent). Spent: none.
 
@@ -89,6 +90,7 @@ repo, one PR, 5 steps in one prospective wave, no [xdeep], fits one context (rul
 direct-sized).
 Runner-up: this session with subagents, Sonnet high, if s5's doc edits grow past a
 handful of paragraphs; they'd go to a Haiku medium subagent.
+Chosen: this session (Execute), Sonnet high (2026-12-08)
 
 ## Steps
 
