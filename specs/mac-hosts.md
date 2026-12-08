@@ -4,7 +4,7 @@ Status: draft, 2026-12-08. Next: the Owner's review. Owner: needed, approval.
 Run branch: `run/mac-hosts`
 Root: none yet
 Handle: dipper
-Budget: about $80 for the run (API-equivalent). Spent: none.
+Budget: about $70 for the run (API-equivalent). Spent: none.
 
 ## Goal
 
@@ -16,19 +16,29 @@ the way the Macs do today. Scheduling across hosts already works: each host runs
 own orchestrator against the same `mac` environment, and runner labels carry the
 host's name (`RUNNER_LABEL_PREFIX`).
 
-Before buying, measure. Nothing reports today how many sessions ran, how long they
-took, or how long sessions waited for a free slot. m1 builds that into the pieces
-that already run, with nothing new installed on a host: every session's Claude Code
-exports OpenTelemetry (sessions, active time, cost, and an event per API request and
-tool call) straight to Google Cloud's Telemetry API, and every orchestrator reports its
-queue (sessions waiting, and how long they waited) to Cloud Logging. Queue wait is the
-number that says when another mini is worth buying. It covers the GCP runner types
-too, through the service accounts they already have. It starts in the Owner's own
-(lolay) GCP project. The endpoint and the header helper are the only
-backend-specific parts, so Agerpoint can later point the same setup at Datadog's OTLP
-intake.
+Before buying, measure. The Owner's goal (2026-12-08): a dashboard of self-hosted
+capacity by runner type over time, showing what's there, what's in use and what's
+backlogged. m1 builds it from the pieces that already run, with nothing installed on a
+host and no credential in a session. Every orchestrator writes one capacity line per
+type each minute to Cloud Logging:
+- capacity: the slots its host or job can run;
+- busy: slots serving a session;
+- standby: idle slots registered and waiting;
+- backlog: sessions queued with no slot;
+- queue wait: how long sessions waited.
+
+Log-based metrics turn the lines into time series, kept for 24 months, and a Cloud
+Monitoring dashboard shows them per type. Backlog and queue wait are the numbers that
+say when another mini is worth buying. It starts in the Owner's own (lolay) GCP
+project. The line is plain text in a fixed format, so Agerpoint can later send the
+same lines to Datadog.
 
 Not planned:
+- Per-session telemetry (Claude Code's OpenTelemetry: cost, tokens, active time per
+  session). The dashboard doesn't need it, and on GCP it would put a credential in
+  every session. Add it when per-session or per-repo detail is wanted. Then a
+  `runner.host`, `runner.vm` and `runner.type` resource attribute per runner lets any
+  backend split sessions by host.
 - Fleet-wide make targets (`fleet-status`, `fleet-rollout` over SSH). With three to
   six hosts, a rebuild is three make targets per host. Build them when that becomes a
   chore, or past six hosts.
@@ -127,76 +137,70 @@ once, not all of them.
 
 ## Telemetry
 
-Who sends what, and with which identity. s1 confirms each "check" item before
-anything is built.
+The capacity line, one per type per orchestrator per minute. m1.s1 settles where each
+field comes from before anything is built.
 
-| Source | Sends | To | Identity |
-| --- | --- | --- | --- |
-| Each session, every runner type | Claude Code's OTLP metrics and events, over `http/protobuf` | `telemetry.googleapis.com` | A bearer token from `otelHeadersHelper`, refreshed every 29 minutes |
-| GCP runner (Cloud Run, Compute Engine) | (the session's helper) | | `agent-runner`'s token from the metadata server, which sessions already reach for the buckets ([gcp.md](gcp.md)), plus the Telemetry API's writer role (check the role name) |
-| Mac runner VM | (the session's helper) | | A key for a write-only telemetry service account, minted from inside the VM (Q3) |
-| GCP orchestrator (`e2-micro` supervisor) | One queue line per type each interval: sessions pending, the queue-wait histogram's sum and count | Cloud Logging, like its memory lines today | `agent-orchestrator`, which already writes logs |
-| Mac orchestrator (host) | The same line, from the same parser | Cloud Logging | The host's telemetry key, in its Keychain |
+| Field | Mac host | GCP type |
+| --- | --- | --- |
+| `type`, `host` | `mac`, `RUNNER_LABEL_PREFIX` | The type's name, `gcp` |
+| capacity | `RUNNER_MAX` | The type's concurrent session limit, from `infra/gcp/<type>.env` |
+| busy | Runner VMs whose `/healthz` reports `active_sessions` above 0, read with `tart exec`, the way `make vm-status` does | From the orchestrator's `/metrics`, or the running executions (s1) |
+| standby | Runner VMs up with no session | Same source as busy |
+| backlog | The orchestrator's `queue_pending_sessions` and `pool_pending_sessions` | Same |
+| queue wait | `session_queue_wait_seconds`' sum and count, the change since the last line | Same |
 
-What a session can reach changes: a Mac session can read the telemetry key in its
-VM, and a GCP session's `agent-runner` token can write telemetry. Both can only
-write metrics and logs, never read them. The worst a session can do is write junk
-data or run up ingestion cost. [secrets.md](secrets.md) records that
-exception when s4 lands.
+| Who writes it | How | Identity |
+| --- | --- | --- |
+| GCP orchestrator (`e2-micro` supervisor) | Its log, beside its memory lines, which already reach Cloud Logging | `agent-orchestrator`, which already writes logs |
+| Mac host | A loop beside the orchestrator posts to the Logging API's `entries:write` | `mac-telemetry`, a service account that can only write logs. Its key is in the host Keychain, one key per host, and is passed to `openssl` on stdin to mint a token, never written to disk |
+
+No VM or session sees either credential.
 
 ## Shape
 
 Creates:
-- `images/shared/claude/otel-headers.sh`: the `otelHeadersHelper` script; every image already ships `images/shared/claude`, and no script there mints tokens
-- `images/shared/orchestrator-queue.sh`: turns an orchestrator's `/metrics` into one log line; the GCP supervisor and the Mac host both use it, so it can't live in either one's scripts
-- `tests/unit/test_otel_headers.py`: tests for the helper
-- `tests/unit/test_orchestrator_queue.py`: tests for the parser, against a fixture `/metrics` page
+- `images/shared/capacity-line.sh`: turns an orchestrator's `/metrics` plus its slot counts into the capacity line; the GCP supervisor and the Mac host both use it, so it can't live in either one's scripts
+- `scripts/capacity-report.sh`: the Mac host's loop (read, format, post to Cloud Logging); it holds a credential, so it stays out of `orchestrator-run.sh`
+- `tests/unit/test_capacity_line.py`: tests for the line, against a fixture `/metrics` page
+- `tests/unit/test_capacity_report.py`: tests for the Mac loop with fakes for `security`, `tart`, `openssl` and `curl`
 Modifies:
-- `images/shared/claude/settings.json`
-- `images/cloud/runner/merge-settings.sh` (guess: if the cloud image needs the new keys merged)
 - `images/cloud/orchestrator/supervisor.sh`
-- `images/macos/build.pkr.hcl` (guess: only if Q3 picks the image)
-- `scripts/vm-configure.sh`
+- `tests/unit/test_supervisor.py`
 - `scripts/orchestrator-run.sh`
 - `scripts/lib.sh` (guess)
-- `vms/example-claude.env`
 - `.env.example`
 - `Makefile.md`
-- `tests/unit/test_supervisor.py`
-- `tests/unit/test_host_runners.py` (guess: vm-configure coverage)
-- `tests/sessions/mac.md`
-- `tests/sessions/linux.md`
 - `runbooks/mac-host.md`
 - `runbooks/rebuild.md`
 - `runbooks/README.md`
+- `tests/sessions/mac.md`
 - `triage.yaml`
 - `specs/gcp.md`
-- `specs/secrets.md`
 - `specs/design.md`
 - `specs/README.md`
 - `specs/mac-hosts.md`
-- lolay/infrastructure: the Terraform for `agent-runner`'s role, the Telemetry API and the Mac telemetry service account (guess: file names)
+- lolay/infrastructure: the `mac-telemetry` service account, the log-based metrics and the dashboard (guess: file names)
 
 ## Execution
 
-Recommended: personal-plan-orchestrate, Opus high (rule 2). Two repos (the IAM change is lolay/infrastructure's Terraform), four PRs split by risk, and two chains that can run at once (m1 and m2 touch different files). 9 steps: 1 `[deep]`, 6 `[exec]`, 2 `[fast]`, no `[xdeep]`. m1.s1 is `[deep]` because the Telemetry API's contract (required resource attributes, the location label, the writer role, `otelHeadersHelper` on a self-hosted runner) fails silently when guessed wrong: data is dropped with no error in the session.
-Runner-up: this session (Execute), Opus high, as fewer, larger PRs, if you'd rather review the telemetry as one PR than pay for a root.
+Recommended: personal-plan-orchestrate, Opus high (rule 2). Two repos (the service account, metrics and dashboard are lolay/infrastructure's Terraform) and three PRs, and m1 and m2 can run at once: they share only `runbooks/mac-host.md`, in different sections. 9 steps: 1 `[deep]`, 4 `[exec]`, 4 `[fast]`, no `[xdeep]`. m1.s1 is `[deep]` because every field's source is an external contract (the orchestrator's metric names, the runner's `/healthz`, a GCP type's capacity) and a wrong guess draws a plausible but wrong dashboard.
+Runner-up: this session (Execute), Opus high, if you'd rather take the agent-images work as one PR and the Terraform by hand.
 
 ## PRs
 
 | # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
 |---|---|---|---|---|---|---|---|
-| 1 | - | `feature/telemetry-iam` (lolay/infrastructure) | `main` | m1.s4 (IAM) | `[check]` `[security]` | - | |
-| 2 | - | `feature/m1-session-telemetry` | `main` | m1.s1-s3 | `[check]` | - | |
-| 3 | - | `feature/m1-telemetry-credentials` | `feature/m1-session-telemetry` | m1.s4-s6 | `[check]` `[security]` | - | |
-| 4 | - | `feature/m2-headless-mac-hosts` | `main` | m2.s1-s3 | `[skim]` | - | |
+| 1 | - | `feature/capacity-dashboard` (lolay/infrastructure) | `main` | m1.s5 | `[check]` `[security]` | - | |
+| 2 | - | `feature/m1-capacity-lines` | `main` | m1.s1-s4, s6 | `[check]` `[security]` | - | |
+| 3 | - | `feature/m2-headless-mac-hosts` | `main` | m2.s1-s3 | `[skim]` | - | |
 
-PR 1 must be applied before PR 2's session check can pass. PR 4 has no ties to the others.
+PR 1's metrics read PR 2's line, so s1 fixes the line's format first. Either can merge first: a metric with no lines yet is empty, not broken. PR 3 has no ties to the others.
 
 ## Decision log
 
 - 2026-12-08: Each Mac builds its own image; no registry (Owner). Q2 closed.
-- 2026-12-08: Telemetry goes inside the orchestrators and runners, using their own identities, with nothing installed on a host (Owner). Replaces the per-host collector of the 2026-12-07 draft.
+- 2026-12-08: Telemetry goes inside the orchestrators and runners with their own identities, nothing installed on a host (Owner). Replaces the per-host collector of the 2026-12-07 draft.
+- 2026-12-08: The goal is a capacity dashboard by type over time: capacity, busy, backlog (Owner). So the source is the orchestrators, and per-session OpenTelemetry is deferred; no credential goes into a VM, which withdraws Q3.
 
 ## Deviations
 
@@ -208,114 +212,94 @@ None yet.
 
 ## Steps
 
-### ⬜ m1 - Telemetry from runners and orchestrators
+### ⬜ m1 - Capacity dashboard
 
-Every session, Mac and GCP, and every orchestrator sends its telemetry to the lolay GCP
-project, and the runbook's queries answer: sessions a day, how long they ran, busy
-slots over time, and how long sessions waited for a slot.
+A Cloud Monitoring dashboard in the lolay project shows, per runner type over time:
+capacity, busy, standby, backlog, and queue wait. Mac and GCP types are on one page.
 
-#### ⬜ s1 - [deep] Confirm the telemetry path
+#### ⬜ s1 - [deep] Settle the capacity line
 
-A design note under this spec's "Telemetry", from Google's and Anthropic's docs, with
-each claim's link. It covers:
+A design note under this spec's "Telemetry", from Anthropic's self-hosted runner
+reference and Google's docs, with each claim's link. It covers:
 
-- **Endpoint and protocol:** the endpoint, and the `http/protobuf` path for metrics
-  and for logs. `otelHeadersHelper` works only over HTTP.
-- **What the Telemetry API requires:** the resource attributes (`gcp.project_id`, and
-  the location label metrics need), and any header such as `x-goog-user-project`.
-- **The writer role,** and the API to enable.
-- **Whether `otelHeadersHelper` and the `env` block** take effect from the user
-  settings the images ship (`images/shared/claude/settings.json`) on a self-hosted
-  runner.
-- **How a shell script mints an access token** from a service account key with
-  only what the macOS image and the host already have (`openssl`, `curl`, `plutil`).
-- **How the orchestrator line reaches Cloud Logging** from a Mac host: the Logging
-  API's `entries:write`, or OTLP logs.
+- **The line's exact format:** one line, `key=value` fields, the same on both
+  backends, so one log-based metric per field serves every type.
+- **Where each field comes from.** Check every orchestrator and runner metric name
+  against a real Mac host's `curl -s localhost:8080/metrics` and one runner VM's
+  `/healthz`, which the Owner pastes.
+- **A GCP type's capacity and busy count:** whether the orchestrator reports them, or
+  where else they come from.
+- **Turning the queue-wait histogram into per-minute numbers** a log-based metric can
+  carry: the change in sum and count since the last line.
+- **How a bash script on macOS mints an OAuth token** from a service account key with
+  `openssl`, `curl` and `plutil` only, and calls `entries:write`.
+- **The log-based metric and dashboard resources** in Terraform, and their cost at
+  this volume (a few lines a minute).
 
-The Datadog swap goes in one line: the endpoint and what the helper prints. If a
-claim can't be confirmed from docs, write the one command the Owner runs on a Mac to
-settle it, and stop for that answer.
+If a claim can't be confirmed, write the one command the Owner runs to settle it, and
+stop for that answer.
 
-#### ⬜ s2 - [exec] Token helper
+#### ⬜ s2 - [exec] The capacity line
 
-`images/shared/claude/otel-headers.sh` prints the s1 headers as JSON. It gets its
-token from the GCP metadata server when it can reach it, and otherwise mints one from
-the key file s4 puts in the VM. It prints nothing and exits non-zero when it has
-neither, so a session with no credential exports nothing instead of failing. It never
-prints or logs the key or the token outside its JSON. Tests: fakes for `curl` and
-`openssl` that reject a malformed request (AGENTS.md "Test fakes"). Cover the
-metadata path, the key path, the neither case, and a token that expires (a new one
-next run). Check: `make pre-commit`.
+`images/shared/capacity-line.sh` takes an orchestrator's `/metrics` page and the slot
+counts its caller passes, and prints s1's line. A missing series prints as missing,
+never as 0, so a broken scrape can't read as an idle pool. Tests: a fixture
+`/metrics` page from s1, a missing series, and two calls in a row for the queue-wait
+change. Check: `make pre-commit`.
 
-#### ⬜ s3 - [exec] Sessions export telemetry
+#### ⬜ s3 - [fast] GCP orchestrator writes the line
 
-In `images/shared/claude/settings.json`, which every image ships: an `env` block with
-`CLAUDE_CODE_ENABLE_TELEMETRY`, the OTLP exporters, protocol and endpoint, and
-`otelHeadersHelper` pointing at s2's script. Prompt and response text stay redacted,
-the default. Resource attributes say where a session ran:
-- `scripts/vm-configure.sh` writes `runner.host` and `runner.vm` into `runner.env`
-  for Mac VMs.
-- The GCP job spec sets the type and execution, or the image's entrypoint does if the
-  job spec can't.
+`images/cloud/orchestrator/supervisor.sh` writes the capacity line per type each
+interval, beside its memory line, with the capacity and busy sources s1 names. Extend
+`tests/unit/test_supervisor.py` to assert the line for every type in
+`infra/gcp/*.env`, not one named type (AGENTS.md "Tests that can fail"). Check:
+`make pre-commit`.
 
-A test reads every image's settings and every type's env file (AGENTS.md "Tests that
-can fail") and fails if any type lacks the telemetry block or the attributes. Watch it
-fail with one type's attributes removed. Check: `make pre-commit`.
+#### ⬜ s4 - [exec] Mac host writes the line
 
-#### ⬜ s4 - [exec] Credentials
+`scripts/capacity-report.sh` runs every 60 seconds beside the orchestrator, started
+and stopped with it by `scripts/orchestrator-run.sh`. Each run:
+1. reads `RUNNER_MAX` and each runner VM's `/healthz` (through `tart exec`) and the
+   orchestrator's `/metrics`;
+2. builds the line with s2;
+3. mints a token from the host's `gcp-telemetry-key` (Keychain, through `openssl` on
+   stdin);
+4. posts the line to Cloud Logging.
+
+A host with no key skips the post and says so once in its log. A failed post logs once
+and retries next interval. The loop never stops the orchestrator, and it ends with it.
+The key and the token never reach a log, a process list or a VM.
+
+Add the setting that names the GCP project to [.env.example](../.env.example) and
+[Makefile.md](../Makefile.md). Add the Keychain entry to design.md's "Secrets in the
+host Keychain" row. Tests: fakes for `security`, `tart`, `openssl` and `curl` that
+reject unknown subcommands and malformed requests (AGENTS.md "Test fakes"). Cover no
+key, a failed post, and the key's absence from every log line. Check:
+`make pre-commit`.
+
+#### ⬜ s5 - [exec] Service account, metrics and dashboard
 
 In lolay/infrastructure's Terraform:
-- Enable the Telemetry API.
-- Grant `agent-runner` s1's writer role.
-- Add `mac-telemetry`, a service account with only the writer role and
-  `roles/logging.logWriter`.
+- **`mac-telemetry`:** a service account with only `roles/logging.logWriter`. Keys
+  aren't made in Terraform, so key material stays out of its state. First check the
+  org policy `iam.disableServiceAccountKeyCreation`. If it's enforced, stop and ask
+  the Owner.
+- **A log-based metric per field of s1's line,** labelled by `type` and `host`.
+- **A Cloud Monitoring dashboard,** one row per type: capacity, busy and standby on
+  one chart, then backlog, then queue wait (mean per minute).
 
-Keys aren't made in Terraform, so key material stays out of its state. The Owner
-makes one key per host with `gcloud`, so revoking a host revokes only that key, and
-stores it with `make secret-set NAME=gcp-telemetry-key`. First check the org policy
-`iam.disableServiceAccountKeyCreation`. If it's enforced, stop and ask the Owner (a
-project exception, or another route).
+Check: `terraform validate` and plan, and the Owner applies it.
 
-The VM gets the key as Q3 decides. With (a), `vm-configure.sh` writes it at VM start
-over `tart exec` stdin, like the work order, mode 0600 and owned by `admin`. With (b),
-the Packer build copies it in. Never through `runner.env`, a log or the repo.
+#### ⬜ s6 - [fast] Runbook and session check
 
-Record the exception in [secrets.md](secrets.md) and in design.md's "No secrets for
-sessions" row: a session can read a write-only telemetry key, and the rest of the
-deferral stands. Tests: vm-configure delivers the key without it showing in a process
-list or a log. Use a fake `tart` that rejects unknown subcommands. Check: `make pre-commit`.
+A "Capacity dashboard" section in [runbooks/mac-host.md](../runbooks/mac-host.md), and a
+line in [gcp.md](gcp.md). It covers where the dashboard is, what each chart means, and
+how to add a host. Adding a host means making its key with `gcloud` and running
+`make secret-set NAME=gcp-telemetry-key`, which the Owner does, and nothing else.
 
-#### ⬜ s5 - [exec] Orchestrator queue lines
-
-`images/shared/orchestrator-queue.sh` reads an orchestrator's `/metrics` and prints
-one line: `queue_pending_sessions`, `pool_pending_sessions`, and
-`session_queue_wait_seconds`' sum and count. Use the names in s1's note, checked
-against a real host's `/metrics`, which the Owner pastes.
-
-- **GCP:** `images/cloud/orchestrator/supervisor.sh` logs that line per type next to
-  its memory line.
-- **Mac:** `scripts/orchestrator-run.sh` runs a loop beside the orchestrator that
-  sends the same line to Cloud Logging every 60 seconds, with a token from s2's
-  helper and the host's key. The loop ends with the orchestrator and never stops it.
-  A failed send logs once and retries next interval.
-
-Tests: the parser against a fixture `/metrics` page, including a missing series. The
-supervisor test asserts the new line. Check: `make pre-commit`.
-
-#### ⬜ s6 - [exec] Queries and session checks
-
-A "Usage" section in [runbooks/mac-host.md](../runbooks/mac-host.md), with a matching
-note in [gcp.md](gcp.md). It lists the Owner's queries, each with what it answers:
-- in Cloud Monitoring, sessions a day by host and type;
-- in Log Analytics (SQL), each session's wall-clock length (first to last event per
-  `session.id`), busy slots per host over time, and queue depth and queue wait from
-  the orchestrator lines.
-
-Add checks to [tests/sessions/mac.md](../tests/sessions/mac.md) and
-[tests/sessions/linux.md](../tests/sessions/linux.md): after a session,
-`claude_code.session.count` shows with its host and type. Add the monthly GCP cost at
-this volume, from Google's pricing pages, to "Costs and payback". Check:
-`make pre-commit`.
+Add a check to [tests/sessions/mac.md](../tests/sessions/mac.md): during a session,
+the dashboard shows that host's busy count at 1 within two minutes. Add the monthly
+GCP cost from s1 to "Costs and payback". Check: `make pre-commit`.
 
 ### ⬜ m2 - Headless Mac mini hosts
 
@@ -338,7 +322,7 @@ section after "After a host restart", in fish:
 - Joining the pool: the same environment secret as the other Macs
   (`make secret-set NAME=claude-environment-secret`), a unique LocalHostName, since it
   becomes `RUNNER_LABEL_PREFIX`, its own `make build`, and its telemetry key
-  (m1.s4).
+  (m1.s6).
 - Sizing: a 24 GB host sets `VM_MEMORY_GB=10` in `.env`.
 
 Also add the spec to [specs/README.md](README.md) and update the mac-host.md line in
@@ -374,13 +358,5 @@ host once `make runner-status` shows the last one healthy. Check: links resolve,
   a rollout runs out of disk at 512 GB.
 - **Q2. Which registry for the Mac image?** Answered: none, each Mac builds its own
   image, 2026-12-08 (Owner).
-- **Q3. How does a Mac VM get its telemetry key?** Either way a session can read it,
-  since sessions are root in their VM, and it can only write telemetry.
-  (a) `vm-configure` writes it into each VM at start from the host Keychain, the way
-  the work order goes in (Recommended). Rotating it is `make secret-set` and
-  `make runner-stop`, with no rebuild. It never sits in an image, so an image copied
-  off a host carries nothing. It also matches Anthropic's guidance quoted in
-  [secrets.md](secrets.md): mint session credentials from the wrapper, not the image.
-  (b) The Packer build copies it into `agent-macos` (the Owner's suggestion). This
-  works because images stay on the host, but every rotation is a rebuild on every
-  host, and every image and clone on disk holds the key.
+- **Q3. How does a Mac VM get its telemetry key?** Withdrawn, 2026-12-08: the
+  dashboard reads the orchestrators, so no key goes into a VM.
