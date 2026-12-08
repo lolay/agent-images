@@ -148,9 +148,9 @@ class CheckTypeTests(unittest.TestCase):
     """gcp_check_type: the one reader of the rules for what a type's env file may
     set (DEPLOY=false on compute, IMAGE_FAMILY, the project keys)."""
 
-    def check(self, env_dir: Path, type_: str) -> subprocess.CompletedProcess:
+    def check(self, env_dir: Path, type_: str, shell: str = "bash") -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["bash", "-c", f'set -euo pipefail; source "{REPO}/hooks/gcp/lib.sh"; gcp_check_type {type_}'],
+            [shell, "-c", f'set -euo pipefail; source "{REPO}/hooks/gcp/lib.sh"; gcp_check_type {type_}'],
             capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "AGENT_GCP_ENV_DIR": str(env_dir)},
         )
 
@@ -279,6 +279,35 @@ class CheckTypeTests(unittest.TestCase):
                 result = self.check(env_dir, type_)
                 self.assertEqual(result.returncode, 1)
                 self.assertTrue(result.stderr.startswith(f"{type_}: REGION is a project key"), result.stderr)
+
+    def test_the_library_stays_bash_3_2_where_the_mac_host_runs_it(self):
+        # make runner-install runs it under the host's /bin/bash 3.2 (the
+        # orchestrator scripts are #!/bin/bash): no bash 4 builtins or tests.
+        text = "\n".join(
+            line for line in (REPO / "hooks/gcp/lib.sh").read_text().splitlines() if not line.lstrip().startswith("#")
+        )
+        for bash4 in (r"\bmapfile\b", r"\breadarray\b", r"declare\s+-A", r"local\s+-A", r"\[\[\s+-v\s",
+                      r"\$\{[^}]*(,,|\^\^)", r"\bcoproc\b"):
+            with self.subTest(construct=bash4):
+                self.assertNotRegex(text, bash4)
+
+    @unittest.skipUnless(Path("/bin/bash").exists(), "no /bin/bash")
+    def test_the_key_guard_works_under_the_system_bash(self):
+        # The same refusals as above, run as the host runs them (bash 3.2 on
+        # macOS), so a bash 4 construct is caught where CI's bash 5 hides it.
+        env_dir = self.fixture(
+            plain="REGION=us-east1\n",
+            conditional='if [[ "${REGION:-}" == r ]]; then REGION=us-east1; fi\n',
+            clean="BACKEND=run\n",
+        )
+        (env_dir / "project.env").write_text("PROJECT_ID=p\nREGION=r\n")
+        for type_ in ("plain", "conditional"):
+            with self.subTest(type=type_):
+                result = self.check(env_dir, type_, shell="/bin/bash")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertTrue(result.stderr.startswith(f"{type_}: REGION is a project key"), result.stderr)
+        result = self.check(env_dir, "clean", shell="/bin/bash")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_project_keys_are_what_project_env_sets_however_written(self):
         env_dir = self.fixture()
