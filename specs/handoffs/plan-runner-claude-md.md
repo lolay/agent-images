@@ -1,6 +1,6 @@
 # Plan: slim the runner image's CLAUDE.md to machine facts and operator policy
 
-Status: **recommendation, awaiting the Owner's decision.** Nothing in `images/` has
+Status: **decided 2026-12-08, not yet implemented.** Nothing in `images/` has
 changed. Comes from `handoff-runner-claude-md-harbor.md` (2026-12-08), re-checked
 against lolay `main` at `ebe4a5b`.
 
@@ -8,8 +8,8 @@ against lolay `main` at `ebe4a5b`.
 
 The Owner's view holds, with one change in how the line is drawn. The test is not
 "fact or directive" but **"would every user of this runner, whatever their own
-workflow, be worse off without it?"** That keeps two directives (both operator
-policy: the shared-bucket rule and no cloud credentials) and drops the rest. The
+workflow, be worse off without it?"** That keeps one directive (the shared-bucket
+rule, a security guard) and drops the rest. The
 push directive goes from the file because two other channels already carry it: the
 self-hosted harness prompt ("anything worth keeping needs to be committed and pushed
 first") and the Stop hook. The file keeps the fact that makes pushing matter: the
@@ -51,9 +51,11 @@ which is the scope this plan keeps.
 | Bare inventory (`core`, `go`, `rust`, `jvm`, `native`, `proto`) | Inventory | Drop: `versions.md` and `which` have it |
 | Toolset gotchas | Fact | Keep (fragments below) |
 | `versions.md`, `/agent-toolset-checks` | Fact | Keep, one line |
-| `gh` needs no sign-in; report a missing shim, don't sign in | Fact, and a safety rule | Keep |
+| `gh` needs no sign-in; a login prompt means the shim isn't on PATH | Fact | Keep, as fact only |
+| "report that, don't sign in" | Preference | Drop (Owner, 2026-12-08): signing in with their own token is the user's call |
 | "use it rather than the GitHub connector" | Preference | Drop (see the contradiction below) |
-| No gcloud or credentials, "and none should be added"; deploys run in CI | Operator policy | Keep |
+| No gcloud, no cloud credentials | Fact | Keep |
+| "and none should be added"; deploys run in CI | Preference | Drop (Owner, 2026-12-08): whether a user adds credentials isn't the image's call |
 | Scratch disk, `TMPDIR` and caches there, rest of the filesystem in memory | Fact | Keep |
 | Outputs bucket, 30 days, the `gs://` path is how the user reaches files | Fact | Keep, stated as fact rather than "tell the user" |
 | Files over 10 MB worth keeping go to outputs, not git | Operator policy | Keep |
@@ -71,7 +73,8 @@ and `profile-gh-shim.sh` keeps it first on PATH. So the file keeps "gh needs no
 sign-in" as a correction of a generic harness, and drops "rather than the connector",
 which is a preference the Owner's plugin already states ("Prefer `gh` for GitHub
 work"). Another user gets the harness default, MCP first, `gh` working if they reach
-for it.
+for it. The Owner confirmed (2026-12-08): the image states what `gh` does here and
+nothing about whether to use it, or whether to sign it in.
 
 ## Toolset fragments
 
@@ -86,7 +89,7 @@ and changes no code.
 | `node` | No corepack |
 | `browser` | `playwright install-deps` would fail without root |
 | `display` | No window manager; size windows before a screenshot |
-| `terraform` | tenv switches versions; offline only |
+| `terraform` | tenv switches versions; with no credentials only the offline commands work (stated as a consequence, not a rule) |
 | `gis` | `$GIS_ENV`, pixi, the second-GDAL trap |
 | `gpu` | `sm_*` targets, llvmpipe fallbacks, `LD_LIBRARY_PATH`, no OptiX denoiser |
 | `3d` | `/opt/3d`'s PyTorch, COLMAP 4 flag names |
@@ -125,11 +128,9 @@ runner type. There's no Docker: Testcontainers and `docker build` don't work her
 
 ## Access
 
-- `gh` needs no sign-in: a per-session shim sends it through the session's GitHub
-  access. If it asks for `gh auth login`, the shim isn't on PATH: report that, don't
-  sign in.
-- There's no gcloud and no cloud credentials, and none should be added. Deploys and
-  Terraform plans run in the repo's CI.
+- `gh` works without signing in: a per-session shim sends it through the session's
+  GitHub access. If it asks for `gh auth login`, the shim isn't on PATH.
+- There's no gcloud, and the image has no cloud credentials.
 
 ## Tools
 
@@ -187,7 +188,8 @@ own, archive it rather than port this. If it does, it should be rebased onto lol
 
 1. Rewrite `images/cloud/runner/claude/CLAUDE.md` and
    `images/android/files/claude/CLAUDE.md` as above.
-2. Delete the seven fragments listed under "Drop".
+2. Delete the seven fragments listed under "Drop", and reword `terraform`'s
+   "Offline only" as what works without credentials.
 3. `session-start.sh`: facts-only `additionalContext` for the notice; update
    `tests/unit/test_session_start.py`.
 4. `stop-push-reminder.sh`: new reason text and `AGENT_STOP_PUSH_REMINDER=off`; add
