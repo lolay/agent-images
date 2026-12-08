@@ -98,6 +98,24 @@ A test of a rule every runner type follows reads every type (`infra/gcp/*.env`,
 type, so a new type is covered the day it lands. r3.f14's guard missed the 3d-gpu
 builder stage (r4.f1), and only linux-gpu's env file was deployed in a test (r4.f2).
 
+## What goes in a runner's CLAUDE.md
+
+Every user of a runner reads the image's `~/.claude/CLAUDE.md`, so a line belongs
+only if every user, whatever their own workflow, would be worse off without it:
+machine facts (no root, no Docker, where storage is, no gcloud or cloud credentials,
+how `gh` works) and the one operator rule that guards the shared outputs bucket. Workflow
+advice stays out: when to push, `make doctor` first, which GitHub tool to use, cost
+estimates, whether to add credentials. Each person's own plugins carry those.
+
+- A toolset's `CLAUDE.md` fragment exists only for what `which` and `versions.md` can't
+  tell: a trap, a location or variable the model wouldn't guess, or a limit. A fragment
+  that only lists a tool is inventory, so don't add one.
+- The hooks follow the same line: `session-start.sh` puts facts in Claude's context,
+  and `stop-push-reminder.sh` states a fact plus a default the user can override
+  (`AGENT_STOP_PUSH_REMINDER=off`, set in a repo's `.claude/settings.json` `env`).
+- The reasons and the decisions are in `specs/runner-claude-md.md`. No test checks
+  that the file stays free of advice, so a review has to.
+
 ## Docs
 
 Ladder: `README.md` -> `runbooks/README.md`, `specs/README.md`, `docs/versions.md`,
@@ -112,6 +130,7 @@ README is one screen; a rung gives each child a one-line gist and a link, never 
 | Change where a component's version is set, or record a new lookup | `docs/versions.md` |
 | Add a spec, or change a spec's status line | `specs/README.md` |
 | Add a runbook | `runbooks/README.md` |
+| Change a runner's session `CLAUDE.md`, a toolset's `CLAUDE.md` fragment, or the session-start or Stop hook text | `specs/gcp.md` "How the agent knows", and `specs/runner-claude-md.md` if the rule itself changes |
 | Add a top-level directory a reader would open | `README.md`'s "Where to go next", and a landing README in the directory |
 
 Shell blocks in `README.md` and `runbooks/` are fenced `fish`, since that's the shell
