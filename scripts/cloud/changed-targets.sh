@@ -49,24 +49,34 @@ fi
 # shellcheck source=scripts/cloud/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 AGENT_GCP_ENV_DIR=infra/gcp
-mapfile -t types < <(gcp_types)
+# read_lines <array>: stdin's lines into the array. A read, not mapfile, which
+# the Mac's bash 3.2 lacks (the Makefile runs this script there).
+read_lines() {
+	local IFS=$'\n'
+	read -r -d '' -a "$1" || true
+}
+
+# An empty array is unset to bash 3.2 under set -u, so the ones that can be
+# empty expand as ${a[@]+"${a[@]}"}.
+types=()
+read_lines types < <(gcp_types)
 
 changed=()
 deleted=()
 if ! $all && [[ -z "$schedule" ]]; then
 	# --no-renames: a renamed file is its old path deleted and its new one
 	# added, so renaming a type's env file prunes the old type (r1.f7).
-	# Read into variables, not `mapfile < <(...)`: a failed process substitution
-	# doesn't fail mapfile, and an empty list would build and deploy nothing.
+	# Read into variables, not `read_lines < <(...)`: a failed process substitution
+	# doesn't fail the read, and an empty list would build and deploy nothing.
 	diff="$(git diff --name-only --no-renames "$base" "$head")"
 	gone="$(git diff --name-only --no-renames --diff-filter=D "$base" "$head" -- 'infra/gcp/*.env')"
-	[[ -z "$diff" ]] || mapfile -t changed <<<"$diff"
-	[[ -z "$gone" ]] || mapfile -t deleted <<<"$gone"
+	[[ -z "$diff" ]] || read_lines changed <<<"$diff"
+	[[ -z "$gone" ]] || read_lines deleted <<<"$gone"
 fi
 
 touched() {
 	local pattern path
-	for path in "${changed[@]}"; do
+	for path in ${changed[@]+"${changed[@]}"}; do
 		for pattern in "$@"; do
 			# shellcheck disable=SC2053 # the patterns are globs on purpose
 			[[ "$path" == $pattern ]] && return 0
@@ -140,16 +150,17 @@ deployed_at_base() {
 
 entries=()
 vms=()
+own=()
 for type in "${types[@]}"; do
 	if [[ "$(gcp_backend "$type")" == compute ]]; then
-		mapfile -t own < <(vm_image_paths "$type")
-		if $all || touched "${every_vm[@]}" "${own[@]}"; then
+		read_lines own < <(vm_image_paths "$type")
+		if $all || touched "${every_vm[@]}" ${own[@]+"${own[@]}"}; then
 			vms+=("$(jq -cn --arg type "$type" '{type: $type}')")
 		fi
 		continue
 	fi
-	mapfile -t own < <(cloud_image_paths "$type")
-	if $all || touched "${every_type[@]}" "${own[@]}" ||
+	read_lines own < <(cloud_image_paths "$type")
+	if $all || touched "${every_type[@]}" ${own[@]+"${own[@]}"} ||
 		{ touched "infra/gcp/$type.env" && gcp_deploys "$type" && ! deployed_at_base "$type"; }; then
 		entries+=("$(jq -cn --arg type "$type" '{type: $type, build: true}')")
 	elif touched "infra/gcp/$type.env" "scripts/cloud/job-spec.sh"; then
@@ -172,6 +183,6 @@ if $all || ((${#deleted[@]} > 0)); then
 	prune=true
 fi
 
-vms_json="$(printf '%s\n' "${vms[@]}" | jq -cs 'map(select(. != null))')"
-printf '%s\n' "${entries[@]}" | jq -cs --argjson vms "$vms_json" --argjson orchestrator "$orchestrator" \
+vms_json="$(printf '%s\n' ${vms[@]+"${vms[@]}"} | jq -cs 'map(select(. != null))')"
+printf '%s\n' ${entries[@]+"${entries[@]}"} | jq -cs --argjson vms "$vms_json" --argjson orchestrator "$orchestrator" \
 	--argjson prune "$prune" '{types: map(select(. != null)), vms: $vms, orchestrator: $orchestrator, prune: $prune}'
