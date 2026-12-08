@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: draft, 2026-12-08. Next: the Owner's review. Owner: needed, approval.
+Status: draft, 2026-12-08. Next: the Owner's approval; all open questions answered. Owner: needed, approval.
 Run branch: `run/mac-hosts`
 Root: none yet
 Handle: dipper
@@ -38,6 +38,12 @@ in a plain format, so Agerpoint can later send the same data to Datadog:
 
 Log-based metrics turn the lines and events into time series, kept for 24 months, and
 one Cloud Monitoring dashboard shows all three per type.
+
+Telemetry is opt-in. Anyone running this repo without GCP, or without the setting,
+gets today's behavior: with `TELEMETRY_GCP_PROJECT` empty (the default), no loop
+starts, no event is queued, no key goes into a VM, and no session has telemetry on.
+A Mac host with the setting but no key in its Keychain does the same and says so
+once in its log.
 
 Not planned:
 - Fleet-wide make targets (`fleet-status`, `fleet-rollout` over SSH). With three to
@@ -140,6 +146,11 @@ once, not all of them.
 
 m1.s1 settles every format and source here before anything is built.
 
+**Off unless set:** every source checks `TELEMETRY_GCP_PROJECT` (in `.env` on a Mac,
+`infra/gcp/project.env` on GCP; m1.s1 confirms the name), and on a Mac the
+`gcp-telemetry-key` Keychain item too. Missing either, it skips quietly: nothing
+fails, nothing retries, nothing is written to disk to send later.
+
 **Capacity line:** one per type per orchestrator per minute.
 
 | Field | Mac host | GCP type |
@@ -163,7 +174,7 @@ that Claude Code runs every 29 minutes.
 | GCP orchestrator (`e2-micro` supervisor) | Capacity lines, and its reaper's lifecycle events, to its log, which already reaches Cloud Logging | `agent-orchestrator`, which already writes logs |
 | GCP session | Session telemetry | `agent-runner`'s token from the metadata server, which sessions already reach for the buckets ([gcp.md](gcp.md)), plus the Telemetry API's writer role |
 | Mac host | Capacity lines and lifecycle events, from one loop beside the orchestrator, to the Logging API's `entries:write` | `mac-telemetry`, with only the log and telemetry writer roles. Its key is in the host Keychain, one key per host, and is passed to `openssl` on stdin to mint a token, never written to disk |
-| Mac session | Session telemetry | The same key, inside the VM, as Q3 decides |
+| Mac session | Session telemetry | The same key, written into the VM by `vm-configure` at start (Q3) |
 
 What a session can reach changes: a Mac session can read the telemetry key in its
 VM, and a GCP session's `agent-runner` token can write telemetry. Both can only
@@ -220,6 +231,8 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 
 - 2026-12-08: Each Mac builds its own image; no registry (Owner). Q2 closed.
 - 2026-12-08: Telemetry goes inside the orchestrators and runners with their own identities, nothing installed on a host (Owner). Replaces the per-host collector of the 2026-12-07 draft.
+- 2026-12-08: Telemetry is opt-in: with `TELEMETRY_GCP_PROJECT` empty, or a Mac host with no key, every source skips quietly and behaves as today, so installs without GCP are unaffected (Owner).
+- 2026-12-08: The Mac VM's telemetry key goes in through `vm-configure` at VM start, the same path as the environment secret, not the image (Owner). Q3 closed.
 - 2026-12-08: The goal is a capacity dashboard by type over time (capacity, busy, backlog), plus Claude Code's per-session usage telemetry, runner tags, and runner lifecycle events (Owner).
 
 ## Deviations
@@ -319,7 +332,8 @@ and stopped with it by `scripts/orchestrator-run.sh`. Each run:
    stdin;
 4. posts the line to Cloud Logging, with any lifecycle events m4 has queued.
 
-A host with no key skips the post and says so once in its log. A failed post keeps
+With `TELEMETRY_GCP_PROJECT` empty, `orchestrator-run.sh` doesn't start the loop.
+With it set and no key, the loop skips the post and says so once in its log. A failed post keeps
 the queued events and retries next interval. The loop never stops the orchestrator,
 and it ends with it. The key and the token never reach a log, a process list or a VM.
 
@@ -339,11 +353,13 @@ where it ran.
 
 `images/shared/claude/otel-headers.sh` prints m1.s1's headers as JSON, with a token
 from `gcp-token.sh` (the metadata server on GCP, the VM's key on a Mac). With neither,
-it exits non-zero and prints nothing, so a session with no credential exports nothing
-instead of failing. `images/shared/claude/settings.json`, which every image ships,
-gets an `env` block with telemetry on, the OTLP exporters, protocol and endpoint, and
-`otelHeadersHelper`. Prompt, response and tool detail stay off, the default. Check:
-`make pre-commit`.
+it exits non-zero and prints nothing. `images/shared/claude/settings.json`, which
+every image ships, gets only `otelHeadersHelper`, which Claude Code calls only with
+telemetry on. Telemetry itself (`CLAUDE_CODE_ENABLE_TELEMETRY`, the OTLP exporters,
+protocol, endpoint and `gcp.project_id`) is turned on per session by s2's env, and
+only when `TELEMETRY_GCP_PROJECT` is set (and on a Mac, the key was delivered), so an
+unconfigured install never tries to export. Prompt, response and tool detail stay
+off, the default. Check: `make pre-commit`.
 
 #### ⬜ s2 - [exec] Where a session ran
 
@@ -353,22 +369,26 @@ Resource attributes: `runner.type`, `runner.host`, `runner.vm`, `image.version`.
 - **GCP:** the job spec sets the type and execution, or the image's entrypoint does if
   the job spec can't.
 
-A test reads every image's settings and every type's env file (AGENTS.md "Tests that
-can fail"), and fails if any type lacks the telemetry block or the attributes. Watch
-it fail with one type's attributes removed. Check: `make pre-commit`.
+Both paths also write s1's telemetry env, and only when `TELEMETRY_GCP_PROJECT` is
+set. A test reads every image's settings and every type's env file (AGENTS.md "Tests
+that can fail"), and fails if any type lacks the helper or the attributes, or if any
+type turns telemetry on with the setting empty. Watch it fail with one type's
+attributes removed, and again with the empty-setting guard removed. Check:
+`make pre-commit`.
 
 #### ⬜ s3 - [exec] The Mac VM's key
 
-Deliver the host's key into each VM as Q3 decides:
-- (a) `vm-configure.sh` writes it at VM start over `tart exec` stdin, like the work
-  order, mode 0600 and owned by `admin`;
-- (b) the Packer build copies it in.
-
-Never through `runner.env`, a log or the repo. Record the exception in
+`vm-configure.sh` reads `gcp-telemetry-key` from the host Keychain before it touches
+the guest, the way it reads the VM's environment key, and writes it with
+`guest_write` (`tart exec -i` stdin, `umask 077`, written to `.partial` then renamed)
+to `~/.config/agent-runner/gcp-telemetry-key`, before `runner.env`. With the setting
+empty or no Keychain item, it writes no key and no telemetry env, and the VM runs as
+today. Never through `runner.env`, an argument, a log, the image or the repo. Record the exception in
 [secrets.md](secrets.md) and design.md's "No secrets for sessions" row: a session can
 read a write-only telemetry key, and the rest of the deferral stands. Tests: the key
 never shows in a process list or a log, checked with a fake `tart` that rejects
-unknown subcommands. Check: `make pre-commit`.
+unknown subcommands, plus a run with no Keychain item that writes neither the key nor
+the telemetry env. Check: `make pre-commit`.
 
 ### ⬜ m4 - Runner lifecycle events
 
@@ -381,9 +401,10 @@ file through one `scripts/lib.sh` helper. The watchdog and the runner's own ends
 release, the kill) run in the guest, so the host reads them from the guest log it
 already copies, or m1.s1 names a better signal. The events are clone, ready
 with boot seconds, session start and end, deletion, configure failed, the watchdog's
-terminate, idle release and the 480-minute kill. m2.s4's loop ships the queue. A
-failed write never fails the hook or the runner job, and no event carries the work
-order. Tests: each emitter's event, checked by removing it and watching the test fail.
+terminate, idle release and the 480-minute kill. m2.s4's loop ships the queue. With
+`TELEMETRY_GCP_PROJECT` empty the helper does nothing, so the queue never grows on a
+host with no loop to ship it. A failed write never fails the hook or the runner job,
+and no event carries the work order. Tests: each emitter's event, checked by removing it and watching the test fail.
 Check: `make pre-commit`.
 
 #### ⬜ s2 - [fast] GCP events
@@ -467,12 +488,6 @@ host once `make runner-status` shows the last one healthy. Check: links resolve,
   a rollout runs out of disk at 512 GB.
 - **Q2. Which registry for the Mac image?** Answered: none, each Mac builds its own
   image, 2026-12-08 (Owner).
-- **Q3. How does a Mac VM get its telemetry key?** Either way a session can read it,
-  since sessions are root in their VM, and it can only write telemetry.
-  (a) `vm-configure` writes it into each VM at start from the host Keychain, the way
-  the work order goes in (Recommended). Rotating it is `make secret-set` and
-  `make runner-stop`, with no rebuild. It never sits in an image, and it matches
-  Anthropic's guidance quoted in [secrets.md](secrets.md): mint session credentials
-  from the wrapper, not the image. (b) The Packer build copies it into `agent-macos`
-  (the Owner's earlier suggestion). This works because images stay on their host, but
-  every rotation is a rebuild on every host, and every image and clone holds the key.
+- **Q3. How does a Mac VM get its telemetry key?** Answered: (a), 2026-12-08 (Owner):
+  `vm-configure` writes it into each VM at start from the host Keychain, by the same
+  path as the environment secret. (b), baking it into the image, was declined.
