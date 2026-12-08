@@ -1,27 +1,20 @@
 # This machine
 
 A disposable Linux VM (Ubuntu 24.04, x86_64) that serves this one session and is
-deleted when it ends, so push anything worth keeping. You're the image's `ubuntu`
-user, with passwordless sudo: `sudo apt-get install` whatever a project needs. On
-Google Cloud (the `android` runner type) `$AGENT_SCRATCH` is `/scratch`, on the VM's
-own disk: build there.
+deleted when it ends. You're the image's `ubuntu` user, with passwordless sudo:
+`sudo apt-get install` whatever a project needs. On Google Cloud (the `android`
+runner type) `$AGENT_SCRATCH` is `/scratch`, on the VM's own disk: build there.
 
 ## Tools
 
-Installed at their latest release when the image was built, so check a repo's
-`make doctor` before installing anything:
+`/etc/agent-images/versions.md` lists every tool with its version, and
+`/agent-toolset-checks` checks the toolchains. Notes on the ones with traps:
 
 <!-- toolsets -->
 
-`/etc/agent-images/versions.md` lists everything the image holds, with versions;
-`/agent-toolset-checks` checks that its toolchains work.
-
-`gh` needs no sign-in: Claude Code wraps it so it reaches GitHub through the
-session's own access, as git does, so use it rather than the GitHub connector. If
-it asks for `gh auth login`, the wrapper isn't on PATH: report that, don't sign in.
-
-There's no gcloud and no cloud credentials, and none should be added. Work that
-needs them (deploys, Terraform plans and applies) runs in the repo's own CI.
+`gh` works without signing in: a per-session shim sends it through the session's
+GitHub access. If it asks for `gh auth login`, the shim isn't on PATH. There's no
+gcloud, and the image has no cloud credentials.
 
 ## Android
 

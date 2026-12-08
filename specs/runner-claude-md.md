@@ -1,6 +1,6 @@
 # Runner image CLAUDE.md: machine facts only
 
-Status: approved 2026-12-08, not started. Owner: not needed.
+Status: approved 2026-12-08, built on the branch; awaiting the PR gate. Owner: not needed.
 Branch: `claude/charming-rubin-95k8mv`
 Handle: harbor
 Budget: about $2 for the run (API-equivalent). Spent: none.
@@ -94,12 +94,12 @@ Chosen: this session (Execute), Sonnet high (2026-12-08)
 
 ## Steps
 
-### ⬜ m1 - Slim the session CLAUDE.md and its hooks
+### ✅ m1 - Slim the session CLAUDE.md and its hooks
 
 One PR on `claude/charming-rubin-95k8mv`, `[check]`, no risk tag: the cloud and
 Android session files and the two hooks, as decided above.
 
-#### ⬜ s1 - [exec] Rewrite both session templates
+#### ✅ s1 - [exec] Rewrite both session templates
 
 `images/cloud/runner/claude/CLAUDE.md` becomes:
 
@@ -154,7 +154,7 @@ Check: `tests/unit/test_write_claude_md.py` (marker in both templates) and
 `tests/unit/test_toolset_env.py` pass; `grep -rn "push anything\|make doctor\|GitHub
 connector\|none should be added" images/` finds nothing.
 
-#### ⬜ s2 - [fast] Drop the inventory-only fragments
+#### ✅ s2 - [fast] Drop the inventory-only fragments
 
 Delete `CLAUDE.md` from `core`, `go`, `rust`, `jvm`, `native`, `proto` and
 `android-rust` (`write-claude-md.sh` already skips a toolset with none). In
@@ -164,7 +164,7 @@ credentials, that's the offline commands:" so it reads as a consequence, not a r
 Check: `tests/unit/test_write_claude_md.py`, `test_install_toolset.py` and
 `test_toolset_env.py` pass.
 
-#### ⬜ s3 - [exec] Facts-only session limits in the start hook's context
+#### ✅ s3 - [exec] Facts-only session limits in the start hook's context
 
 In `images/cloud/runner/claude/hooks/session-start.sh`, keep `systemMessage` as it is
 and replace the context's "Session notice (already shown to the user):" copy with one
@@ -178,7 +178,7 @@ Check: `tests/unit/test_session_start.py` asserts the limits line (cap, runner
 deadline, cost, idle-only) and that the context never contains "Push your work";
 shown red against the old hook.
 
-#### ⬜ s4 - [exec] Reword the Stop push reminder and add its opt-out
+#### ✅ s4 - [exec] Reword the Stop push reminder and add its opt-out
 
 In `images/shared/claude/hooks/stop-push-reminder.sh`:
 
@@ -199,7 +199,7 @@ commit blocks and names the branch; a detached HEAD blocks; a clean pushed tree
 passes; `stop_hook_active` passes; `.claude/` changes alone pass; the opt-out passes
 on a dirty tree. Show each guard's test red with the guard removed.
 
-#### ⬜ s5 - [fast] Point the specs at the file instead of quoting it
+#### ✅ s5 - [fast] Point the specs at the file instead of quoting it
 
 - `specs/gcp.md` "How the agent knows": replace the quoted CLAUDE.md block with a
   line on what the file holds (machine facts and the bucket rule) and a link to

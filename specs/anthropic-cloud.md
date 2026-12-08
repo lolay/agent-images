@@ -224,8 +224,8 @@ member's sessions in a shared environment read its variables" ([secrets.md](secr
 | | Anthropic `cloud_default` | `agent-linux` |
 | --- | --- | --- |
 | Claude Code | Preinstalled at `/opt/claude-code`, version set by Anthropic | Native installer at image build, at the version the type's lock records (`docker-bake.hcl`'s `CLAUDE_VERSION` is the constraint the lock resolves), one layer rebuilt per release |
-| `~/.claude/CLAUDE.md` | None from the image; a setup script can write one | Generated from the installed toolsets, plus the machine's facts (no sudo, storage, time limit) |
-| Hooks from the image | Anthropic's: setup-script-failure notice, git stop check | The shared Stop push reminder and the cloud SessionStart hook (outputs folder, session notice, storage facts) |
+| `~/.claude/CLAUDE.md` | None from the image; a setup script can write one | Machine facts (no root, storage, the outputs bucket rule) plus notes on the installed toolsets that have a trap |
+| Hooks from the image | Anthropic's: setup-script-failure notice, git stop check | The shared Stop push reminder (`AGENT_STOP_PUSH_REMINDER=off` in a repo's `.claude/settings.json` `env` opts out) and the cloud SessionStart hook (outputs folder, session notice, storage and limit facts) |
 | Plugins and skills | The account's claude.ai plugins, synced in at start | Whatever the runner seeds from the image's `~/.claude`; whether claude.ai also syncs account plugins into self-hosted sessions isn't confirmed yet |
 
 ## Lolay's customizations on top of `cloud_default`

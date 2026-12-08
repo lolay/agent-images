@@ -88,7 +88,36 @@ class SessionStartTests(unittest.TestCase):
             "⚠ This session will time out after 60 minutes of inactivity, and ends by "
             "2:00 AM PST at the latest (in 8 h 0 min). Push your work before then.",
         )
-        self.assertIn("Session notice (already shown to the user):", self.context(output))
+        self.assertIn(
+            "Session limits (the user saw them in the start-of-session notice): this session "
+            "ends by 2:00 AM PST at the latest (in 8 h 0 min); "
+            "is released after 60 minutes with no messages.",
+            self.context(output),
+        )
+
+    def test_context_carries_the_limits_as_facts_not_advice(self):
+        context = self.context(self.run_hook(AGENT_COST_USD_PER_HOUR="0.38"))
+        self.assertIn(
+            "this session costs about $0.38/hour; ends by 2:00 AM PST at the latest "
+            "(in 8 h 0 min); is released after 60 minutes with no messages.",
+            context,
+        )
+        self.assertNotIn("Push your work", context)
+        self.assertNotIn("Session notice", context)
+
+    def test_limits_line_has_only_the_parts_that_are_set(self):
+        idle_only = self.context(self.run_hook(CLAUDE_KILL_SESSION_AFTER_MIN=""))
+        self.assertIn(
+            "this session is released after 60 minutes with no messages.", idle_only
+        )
+        self.assertNotIn("ends by", idle_only)
+        cap_only = self.context(self.run_hook(CLAUDE_RELEASE_IDLE_SESSION_MIN=""))
+        self.assertIn("this session ends by 2:00 AM PST at the latest (in 8 h 0 min).", cap_only)
+        self.assertNotIn("released", cap_only)
+        none = self.context(
+            self.run_hook(CLAUDE_RELEASE_IDLE_SESSION_MIN="", CLAUDE_KILL_SESSION_AFTER_MIN="")
+        )
+        self.assertNotIn("Session limits", none)
 
     def test_notice_ends_at_the_runner_deadline_when_earlier(self):
         output = self.run_hook(AGENT_RETIRE_AT=str(NOW + 2 * 3600 + 30 * 60))

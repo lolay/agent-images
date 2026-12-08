@@ -14,6 +14,7 @@ four are summaries.
 | [gcp-infrastructure.md](gcp-infrastructure.md) | Applied | What `lolay/infrastructure` sets up in GCP for the runners, and what it leaves to this repo |
 | [image-toolsets.md](image-toolsets.md) | Proposal, since implemented (`images/toolsets`) | How each Linux-based type picks its tools, and what each type has |
 | [anthropic-cloud.md](anthropic-cloud.md) | Measured 2026-11-06 | `linux` against Anthropic's default cloud environment: hardware, cold start, cost, tools |
+| [runner-claude-md.md](runner-claude-md.md) | Approved 2026-12-08, built on the branch | What the image's `~/.claude/CLAUDE.md` and hooks say: machine facts and the bucket rule, no workflow advice |
 | [claude-releases.md](claude-releases.md) | Research | How often Claude Code ships, and how fresh the images need to be |
 | [secrets.md](secrets.md) | Deferred | Why sessions get no secrets, and the designs to pick from if they need some |
 | [cursor.md](cursor.md) | Documented, not implemented | Running Cursor's agent instead of Claude, and where to restart if it comes back |

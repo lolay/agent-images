@@ -8,7 +8,8 @@
 #      has the same file source the image's profile);
 #   2. prints the session notice: when the session ends and, once the deploy
 #      sets AGENT_COST_USD_PER_HOUR, what the runtime costs;
-#   3. adds a line of storage facts to the session's context.
+#   3. adds a line of storage facts and a line of session limits to the session's
+#      context: the notice's figures as facts, without its advice to the user.
 #
 # stdin: the hook's JSON payload. stdout: JSON with systemMessage (shown to the
 # user) and additionalContext (given to Claude). It never fails the session: a
@@ -70,8 +71,10 @@ duration() {
 }
 
 notice=()
+limits=()
 if [[ -n "${AGENT_COST_USD_PER_HOUR:-}" ]]; then
 	notice+=("⚠ This runtime costs approximately \$${AGENT_COST_USD_PER_HOUR}/hour.")
+	limits+=("costs about \$${AGENT_COST_USD_PER_HOUR}/hour")
 fi
 end=""
 [[ -n "$CLAUDE_KILL_SESSION_AFTER_MIN" ]] && end=$((now + CLAUDE_KILL_SESSION_AFTER_MIN * 60))
@@ -81,6 +84,7 @@ fi
 if [[ -n "$end" ]]; then
 	at="$(TZ="$AGENT_NOTICE_TZ" date -d "@$end" '+%-I:%M %p %Z')"
 	ends="ends by $at at the latest (in $(duration $((end - now))))"
+	limits+=("$ends")
 	if [[ -n "$CLAUDE_RELEASE_IDLE_SESSION_MIN" ]]; then
 		notice+=("⚠ This session will time out after $CLAUDE_RELEASE_IDLE_SESSION_MIN minutes of inactivity, and $ends. Push your work before then.")
 	else
@@ -89,6 +93,7 @@ if [[ -n "$end" ]]; then
 elif [[ -n "$CLAUDE_RELEASE_IDLE_SESSION_MIN" ]]; then
 	notice+=("⚠ This session will time out after $CLAUDE_RELEASE_IDLE_SESSION_MIN minutes of inactivity. Push your work before then.")
 fi
+[[ -n "$CLAUDE_RELEASE_IDLE_SESSION_MIN" ]] && limits+=("is released after $CLAUDE_RELEASE_IDLE_SESSION_MIN minutes with no messages")
 
 scratch_free="$(df -h --output=avail "$AGENT_SCRATCH" 2>/dev/null | tail -n 1 | tr -d ' ')"
 facts="Storage: scratch $AGENT_SCRATCH (${scratch_free:-unknown} free)"
@@ -105,8 +110,16 @@ facts+=" Session id from $id_source."
 message="$(printf '%s\n' "${notice[@]}" "${warnings[@]/#/⚠ agent-images: }")"
 message="${message%$'\n'}"
 context="$facts"
-if ((${#notice[@]} > 0)); then
-	context+=$'\n'"Session notice (already shown to the user):"$'\n'"$(printf '%s\n' "${notice[@]}")"
+if ((${#limits[@]} > 0)); then
+	limits_line="Session limits (the user saw them in the start-of-session notice): this session"
+	for i in "${!limits[@]}"; do
+		if ((i == 0)); then
+			limits_line+=" ${limits[i]}"
+		else
+			limits_line+="; ${limits[i]}"
+		fi
+	done
+	context+=$'\n'"$limits_line."
 fi
 
 jq -cn --arg message "$message" --arg context "$context" '

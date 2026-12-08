@@ -1062,33 +1062,21 @@ The session id comes from the session's own environment
 (`CLAUDE_CODE_REMOTE_SESSION_ID` in Anthropic's cloud sessions; m1 confirms the
 runner sets the same).
 
-**How the agent knows.** Two ways, both baked into the image, like the Linux image's
-`~/.claude/CLAUDE.md` describing the emulator today:
+**How the agent knows.** Two ways, both baked into the image:
 
-- A "This machine" `CLAUDE.md` for the cloud images, read at the start of every
-  session:
-
-  ```
-  ## Storage
-  - Work in $AGENT_SCRATCH (/scratch): a dedicated disk, deleted when this session
-    ends. Your repo is checked out there. Don't write large files elsewhere: the
-    rest of the filesystem is in memory.
-  - Keep anything over 10 MB worth keeping in $AGENT_OUTPUTS (a Cloud Storage
-    bucket, kept 30 days). Finish files on scratch, then copy them there; tell the
-    user the gs:// path. The bucket is shared: read, write and delete only in your
-    own $AGENT_OUTPUTS folder, unless the user tells you otherwise.
-  - Read shared inputs from $AGENT_DATASETS (read-only).
-  - Code still goes to git: commit and push before the session ends.
-
-  ## Cost and time limit
-  - This runtime costs about $AGENT_COST_USD_PER_HOUR an hour while the session
-    runs, and the session ends at a set time (the start-of-session facts give both).
-    Before starting work you expect to take over an hour, say what it will roughly cost and whether
-    it fits before the end time. Commit and push well before the end.
-  ```
-- The same `SessionStart` hook prints one line of facts into the session's context:
+- A "This machine" `CLAUDE.md` for the cloud images
+  ([`images/cloud/runner/claude/CLAUDE.md`](../images/cloud/runner/claude/CLAUDE.md)),
+  read at the start of every session. It holds the machine's facts (disposable
+  container, no root, no Docker, scratch on disk and the rest in memory, the outputs
+  bucket and the datasets, `gh` through a shim, no gcloud or cloud credentials) and
+  one operator rule, the shared-bucket rule below. A line that is workflow advice
+  (when to push, whether to run `make doctor`, what to use instead of `gh`) stays
+  out: every user's own plugins carry that, and the test for a line is whether every
+  user of the runner would be worse off without it (Owner, 2026-12-08,
+  [runner-claude-md.md](runner-claude-md.md)).
+- The same `SessionStart` hook prints two lines of facts into the session's context:
   free space on scratch, the outputs path as `gs://...`, and what's at the top of
-  datasets.
+  datasets; then the session's limits.
 
 **Session notice: cost and time limit.** Every session opens by saying what its
 runtime costs and when it will end, for example:
@@ -1104,7 +1092,11 @@ output), so the same `SessionStart` hook does it two ways:
 
 - `systemMessage` in its JSON output, which Claude Code shows to the user as a
   warning line;
-- `additionalContext` carrying the same line, so Claude knows the limits too.
+- `additionalContext` carrying the same figures as one line of facts ("Session
+  limits (the user saw them in the start-of-session notice): this session costs about
+  $0.38/hour; ends by 2:00 AM PST at the latest (in 8 h 0 min); is released after 60
+  minutes with no messages."), each part present only when its setting is, so Claude
+  knows the limits too without the notice's advice to the user.
 
 m1 found claude.ai shows the `systemMessage` line, so the `CLAUDE.md` rule that had
 Claude repeat it as its first line is gone: it only doubled the notice.
@@ -1129,7 +1121,12 @@ the runner started, not only on settings. The session ends at the earliest of:
 The time shows in `AGENT_NOTICE_TZ` (in each type's env file,
 `America/Los_Angeles`), with the time remaining beside it. Near the end, the runner's
 own `--retire-at` handling releases the session cleanly after its current turn; the
-Stop hook that already asks Claude to push covers the rest.
+Stop hook that already asks Claude to push covers the rest. That reminder states a
+fact and a default ("There are uncommitted changes, and this disk is deleted when the
+session ends. Commit and push them unless the user asked you not to."), and a repo
+turns it off with `AGENT_STOP_PUSH_REMINDER=off` in its `.claude/settings.json`
+`env`: Claude Code applies a settings `env` to hook processes too (checked against
+2.1.339 with a probe hook in a throwaway project).
 
 The figure is worked out at deploy, not baked into the image, because it depends on
 the job's resources (CPU, memory, GPU, scratch disk), which change in

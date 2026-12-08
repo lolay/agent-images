@@ -416,7 +416,11 @@ tooling as PyO3 extensions, or Rust splatting like Brush). If that becomes true,
   `write-claude-md.sh` replaces the template's `<!-- toolsets -->` line with them.
   The cloud and Android templates hold only what's about the machine (sudo or not,
   storage, the emulator), so the list can't claim a tool that isn't there or miss
-  one that is.
+  one that is. A toolset has a fragment only for what `which` and `versions.md` can't
+  tell: a trap, a location or variable the model wouldn't guess, or a limit. A bare
+  "this tool is installed" is inventory, and `versions.md`'s (`core`, `go`, `rust`,
+  `jvm`, `native`, `proto` and `android-rust` have none; `write-claude-md.sh` skips a
+  toolset without one). See [runner-claude-md.md](runner-claude-md.md).
 
 ## Renames
 
