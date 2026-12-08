@@ -18,6 +18,13 @@ for file in scripts/*.sh scripts/cloud/*.sh hooks/*.sh hooks/gcp/*.sh; do
 	/bin/bash -n "$file" || status=1
 done
 
+# The scripts the Makefile runs on the Mac: run them, since an empty array
+# under set -u or a bash 4 builtin only fails when it executes.
+for args in "--all" "HEAD HEAD"; do
+	# shellcheck disable=SC2086 # the words are the arguments
+	/bin/bash scripts/cloud/changed-targets.sh $args >/dev/null || status=1
+done
+
 # Run the real env-file check: the constructs that only fail when executed.
 /bin/bash -c '
 	set -euo pipefail
