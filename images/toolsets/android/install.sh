@@ -143,8 +143,8 @@ log "verifying"
 log "$(java -version 2>&1 | head -n 1)"
 log "$(adb version | head -n 1)"
 log "$(emulator -version 2>/dev/null | head -n 1)"
-log "NDK $ndk_version, $(gradle --version 2>/dev/null | grep -m1 '^Gradle')"
-avdmanager list avd -c 2>/dev/null | grep -qx "$avd" || die "AVD $avd isn't listed"
+log "NDK $ndk_version, $(gradle --version 2>/dev/null | sed -n '/^Gradle/{p;q;}')"
+grep -qx "$avd" < <(avdmanager list avd -c 2>/dev/null) || die "AVD $avd isn't listed"
 
 if [[ "${AGENT_EMULATOR_SNAPSHOT:-1}" == "0" ]]; then
 	log "skipping the quickboot snapshot (AGENT_EMULATOR_SNAPSHOT=0)"

@@ -22,7 +22,7 @@ auto_login_user="$(defaults read /Library/Preferences/com.apple.loginwindow auto
 	echo "the base image logs in automatically as '${auto_login_user:-nobody}', not $GUEST_USER" >&2
 	exit 1
 }
-if sudo fdesetup status | grep -q 'FileVault is On'; then
+if grep -q 'FileVault is On' < <(sudo fdesetup status); then
 	echo "FileVault is on; automatic login will not work" >&2
 	exit 1
 fi

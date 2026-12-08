@@ -66,5 +66,5 @@ printf '%s/bin\n' "$env" | sudo tee "$TOOLSET_RECORD_DIR/gis.path" >/dev/null
 # keep each toolset in its own layer).
 pixi clean cache --yes 2>&1 || rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/rattler"
 
-log "$("$env/bin/gdalinfo" --version), $("$env/bin/pdal" --version | grep -m1 '^pdal'), $("$env/bin/python" --version)"
+log "$("$env/bin/gdalinfo" --version), $("$env/bin/pdal" --version | sed -n '/^pdal/{p;q;}'), $("$env/bin/python" --version)"
 log "$(du -sh "$env" | cut -f1) in $env"

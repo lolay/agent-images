@@ -8,7 +8,7 @@ set -euo pipefail
 
 log() { printf '%s agent-ensure-simulator: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
-if xcrun simctl list devices available | grep -q 'iPhone'; then
+if grep -q 'iPhone' < <(xcrun simctl list devices available); then
 	log "iPhone simulator available"
 	exit 0
 fi

@@ -45,7 +45,7 @@ done
 # CLI that installs the same name, so finding `asc` doesn't say which one it is;
 # only asc-cli's profiles subcommand has --bundle-id-id. Fail the build rather
 # than ship an image whose `asc` isn't the one projects are written against.
-if ! asc profiles list --help 2>/dev/null | grep -q -- --bundle-id-id; then
+if ! grep -q -- --bundle-id-id < <(asc profiles list --help 2>/dev/null); then
 	echo "the image's asc is not asc-cli (asc: $(command -v asc || echo none))" >&2
 	echo "install the 'asccli' formula, not core's 'asc' formula" >&2
 	exit 1
