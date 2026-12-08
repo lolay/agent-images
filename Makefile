@@ -208,8 +208,9 @@ format: ## Auto-fix Packer and shell formatting
 	packer fmt -recursive $(MACOS_DIR)
 	shfmt -w $(SHELL_SCRIPTS)
 
-test: ## Validate the macOS Packer template (packer validate); the unit tests are make cloud-test
+test: ## Validate the macOS Packer template (packer validate) and that the host scripts run under /bin/bash 3.2; the unit tests are make cloud-test
 	packer validate $(MACOS_DIR)
+	scripts/ci/bash32-check.sh
 
 # The gate is lint + test, what ci.yml runs on macOS. A cloud session (AGENT_TYPE
 # set) can't run those (plutil, the macOS template) or cloud-ci's image builds (no

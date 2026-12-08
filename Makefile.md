@@ -78,7 +78,7 @@ Linux hosts only, from `.env` (see `.env.linux.example`):
 | `build` | `tart pull` the base image, `packer build` into `agent-macos-next`, then swap it into `agent-macos` so runner VMs never clone a half-built image |
 | `lint` | `packer fmt -check`, `shellcheck`, `shfmt -d`, `plutil -lint` |
 | `format` | `packer fmt`, `shfmt -w` |
-| `test` | `packer validate` |
+| `test` | `packer validate`, then `scripts/ci/bash32-check.sh`: parses the host scripts and runs the GCP env-file check under `/bin/bash` (3.2 on macOS, which `cloud-test`'s bash 5 hides) |
 | `ci` / `pre-commit` | `lint` + `test`, what CI runs. In a cloud session (`AGENT_TYPE` set), `cloud-lint` + `cloud-test` with `MODE` passed through (`MODE=android` adds the android template): the parts of `cloud-build.yml` a session can run (no Docker, so no image builds). Matches `make doctor` for the same `MODE` |
 | `clean` | Removes `build/logs/`. Leaves `build/runners/`, where live runner VMs hold their names |
 

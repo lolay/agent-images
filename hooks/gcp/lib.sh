@@ -95,8 +95,9 @@ gcp_shell_variables() {
 # it. This catches a mistake in a reviewed file, not an author evading the
 # check: a condition on anything else (the time, the host) isn't chased.
 gcp_type_project_keys() {
-	local keys=() over runner
-	mapfile -t keys < <(gcp_project_keys)
+	local keys=() over runner key
+	# A read loop, not mapfile: this runs under the host's /bin/bash 3.2.
+	while IFS= read -r key; do keys+=("$key"); done < <(gcp_project_keys)
 	((${#keys[@]} > 0)) || return 0
 	for runner in "" "$1"; do
 		for over in unset project; do
@@ -108,15 +109,15 @@ gcp_type_project_keys() {
 # gcp_type_sets_keys <type> unset|project <RUNNER_TYPE or ""> <key...>: the
 # keys the type's file sets, sourced over nothing (unset) or over project.env
 # (project, where only a changed value counts), with RUNNER_TYPE exported when
-# given. A subshell, so nothing leaks into the caller.
+# given. A subshell, so nothing leaks into the caller. Bash 3.2 syntax only (no
+# declare -A, [[ -v ]] or mapfile): the host's /bin/bash runs it.
 gcp_type_sets_keys() { (
 	# RUNNER_TYPE by an indirect name: spawn-runner sources this file and reads
 	# RUNNER_TYPE, and shellcheck would take a change here for one there (SC2031).
-	local type="$1" over="$2" key runner_var=RUNNER_TYPE
+	local type="$1" over="$2" key before runner_var=RUNNER_TYPE
 	unset "$runner_var"
 	[[ -z "$3" ]] || export "$runner_var=$3"
 	shift 3
-	declare -A before=()
 	unset "$@"
 	# -a as gcp_load_env sources: a condition that reads a key in a subprocess
 	# sees what it would there.
@@ -124,14 +125,15 @@ gcp_type_sets_keys() { (
 	if [[ "$over" == project ]]; then
 		# shellcheck source=/dev/null
 		source "$AGENT_GCP_ENV_DIR/project.env" >/dev/null 2>&1
-		for key in "$@"; do before[$key]="${!key-}"; done
+		for key in "$@"; do printf -v "gcp_before_$key" '%s' "${!key-}"; done
 	fi
 	# shellcheck source=/dev/null
 	source "$AGENT_GCP_ENV_DIR/$type.env" "$type" >/dev/null 2>&1
 	for key in "$@"; do
 		if [[ "$over" == project ]]; then
-			[[ "${!key-}" == "${before[$key]}" ]] || printf '%s\n' "$key"
-		elif [[ -v "$key" ]]; then
+			before="gcp_before_$key"
+			[[ "${!key-}" == "${!before}" ]] || printf '%s\n' "$key"
+		elif [[ -n "${!key+x}" ]]; then
 			printf '%s\n' "$key"
 		fi
 	done
@@ -181,7 +183,7 @@ gcp_check_type() {
 gcp_runner_settings() {
 	local key
 	for key in EXIT_IF_UNUSED_MIN RELEASE_IDLE_SESSION_MIN KILL_SESSION_AFTER_MIN; do
-		if [[ -v "$key" ]]; then
+		if [[ -n "${!key+x}" ]]; then
 			printf 'CLAUDE_%s=%s\n' "$key" "${!key}"
 		fi
 	done
