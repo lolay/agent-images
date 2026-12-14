@@ -176,7 +176,7 @@ jobs:
       # ACTIONS_RESULTS_URL) in the environment of the step that runs buildx;
       # docker/bake-action supplies them itself, a run: step doesn't, so this
       # exports them to the later steps.
-      - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       # A runner type builds from its lock (images/cloud/<type>/versions.lock)
       # with its versions report, as make cloud-build does locally; --load sends
       # the image to Docker for the smoke, and versions-<type> keeps its local
