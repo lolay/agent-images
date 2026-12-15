@@ -5,6 +5,20 @@ nothing is built yet. Every later step of that plan (m1.s2 to m5.s1) builds to t
 formats here. The [Unconfirmed](#unconfirmed) list at the end names what the Owner's
 checks on a Mac host settle, and what this note assumes until then.
 
+Where this note and mac-hosts.md differ, this note is the one to build to (mac-hosts.md
+is the root's to edit, and D1 there makes this note the capability's living spec):
+
+- Log-based metrics keep 6 weeks, not 24 months ([Retention](#retention)).
+- One lifecycle counter labelled by `event`, not one metric per event; no dashboard row
+  per type, a filter ([Infrastructure](#infrastructure)).
+- The session helper is `images/shared/claude/hooks/otel-headers.sh`, not
+  `images/shared/claude/otel-headers.sh` ([Session telemetry](#where-the-variables-are-set-and-what-takes-effect-on-a-self-hosted-runner)).
+- A GCP type's capacity is `-`: no `infra/gcp/*.env` sets a limit
+  ([GCP capacity](#gcp-capacity-busy-and-standby)).
+- `mac-telemetry` needs only `roles/telemetry.writer` ([Infrastructure](#infrastructure)).
+- The cost is about $20 to $35 a month, not zero ([Cost](#cost)).
+- The series names carry a long prefix ([The orchestrator's series](#the-orchestrators-series)).
+
 Telemetry is opt-in and has three sources, each in a plain format so the same data can
 later go to Datadog:
 
@@ -78,6 +92,10 @@ agent-telemetry v=1 event=<name> type=<type> host=<host> [vm=<vm>] <key>=<value>
   broken scrape can't read as an idle pool. A field that doesn't apply on a backend is
   left out instead, such as disk free on GCP.
 - No line carries a work order, an order ID, a session ID, a token or a key.
+- The shared helper maps every character outside `[A-Za-z0-9._-]` in a free-text value
+  (`host` comes from `.env`'s `RUNNER_LABEL_PREFIX` or the Mac's name) to `_`, and an
+  empty value to `-`, so a space in a label can't split a field. A test sets a prefix
+  with a space and checks the line still parses.
 
 One shared helper prints both kinds of line and holds the guest-log patterns
 ([below](#how-the-host-learns-of-guest-side-ends)). The Shape in mac-hosts.md has no
@@ -188,9 +206,14 @@ No fixture in this repo pins it, so it's on the Unconfirmed list.
   ([images/shared/runners/claude.sh:112](../images/shared/runners/claude.sh)), so busy
   counts sessions too.
 - A claimed VM that is cloning, booting or not yet registered doesn't answer: it counts
-  as standby, a slot taken but not serving.
+  as standby, a slot taken but not serving. The loop knows it is still starting because
+  `runner-once.sh`'s poll ([below](#where-each-is-emitted)) writes a `ready` marker
+  file in the runner's directory the first time `/healthz` answers.
+- A VM that has the marker but doesn't answer (a `tart exec` or `curl` timeout under
+  load, say) makes both `busy` and `standby` `-` for that line: it was serving, so the
+  loop can't tell whether a session is running, and it won't call it idle.
 - A VM that answers without a number in `active_sessions` makes both `busy` and
-  `standby` `-` for that line, since the loop can't tell which it is.
+  `standby` `-` for that line too.
 
 ### GCP capacity, busy and standby
 
@@ -263,6 +286,15 @@ so it can't tell them apart. They come from the runner's own log lines instead
 | `configure_failed` | `runner-once.sh`, where `vm-configure` failed (`:86`) | The entrypoint, on any exit before it execs the runner (`die`, [images/cloud/entrypoint.sh:47](../images/cloud/entrypoint.sh)) | None |
 | `watchdog_terminate`, `idle_release`, `session_killed` | `runner-once.sh`, from the guest log it copies | The entrypoint's output filter | None |
 
+**The reaper's events are deduplicated.** The reaper is a stateless 60-second loop, so
+it would see the same VM on every pass. It keeps a state file in `/dev/shm`, one line
+`<event>:<instance>` per event already emitted, and emits an event only when its line
+is absent. A line is dropped when its instance no longer appears in the listing. A
+supervisor restart empties the file, so each live VM can repeat `clone` and `ready`
+once; that is rare and small. `delete`'s `lived_s` is the time since the VM's
+`creationTimestamp`. m4.s2's test runs two passes over the same VM and asserts one
+event each.
+
 `hooks/spawn-runner` emits nothing itself: it only claims a name and submits
 `runner-once.sh` ([hooks/spawn-runner:86](../hooks/spawn-runner)), and the clone is
 what the VM's life starts with.
@@ -270,17 +302,22 @@ what the VM's life starts with.
 **The polls.** `runner-once.sh` already runs background `tart exec` streams while it
 waits for the VM ([scripts/runner-once.sh:58](../scripts/runner-once.sh)); it adds one
 more that reads the guest's `/healthz` every 10 seconds and emits `ready`,
-`session_start` and `session_end` on the changes. The Cloud Run entrypoint already
+`session_start` and `session_end` on the changes. On `ready` it also creates the
+runner directory's `ready` marker, which the loop's busy count reads
+([above](#mac-busy-and-standby)). The Cloud Run entrypoint already
 starts a background loop for the watchdog before it execs the runner
 ([images/cloud/entrypoint.sh:250](../images/cloud/entrypoint.sh) and `:257`); the
 monitor is a second loop of the same kind, reading `http://127.0.0.1:8080/healthz` in
 its own container.
 
-**On a Mac, events are queued.** `runner-once.sh` appends each line, with its UTC
-time in front, to a queue file under `build/` through one `scripts/lib.sh` helper; the
-telemetry loop ships the queue ([below](#getting-lines-into-cloud-logging)). The helper
-writes only when the loop has a key: the loop keeps a marker file beside the queue
-while it has one. So with the setting empty, or with no Keychain item, nothing is
+**On a Mac, events are queued in a spool directory.** `runner-once.sh` writes each
+event as its own file under `build/telemetry-spool/`, through one `scripts/lib.sh`
+helper: the line, with its UTC time, written to a temporary name and renamed into
+place, so a reader never sees half a file and no two writers touch the same file. The
+file's name is the entry's `insertId` (UTC time in nanoseconds, then the VM, the event
+and a random suffix). The telemetry loop ships the spool
+([below](#getting-lines-into-cloud-logging)). The helper writes only when the loop has
+a key: the loop keeps a marker file beside the spool while it has one. So with the setting empty, or with no Keychain item, nothing is
 queued, and nothing waits on disk to be sent later. A failed write never fails the
 hook or the runner job.
 
@@ -325,12 +362,23 @@ log-based metrics read only that field, so every source has to put the line ther
 | GCP supervisor | Unconfirmed: the orchestrator VM runs Container-Optimized OS with `google-logging-enabled` (`stacks/lolay/gcp/agents/orchestrator.tf:330` and `:354`), whose container logs land in log `cos_containers` ([COS logging](https://cloud.google.com/container-optimized-os/docs/how-to/logging)), but the docs don't say which payload field | Assumed `jsonPayload.message`, so the supervisor posts its lines with `entries:write` like the Mac, with its own token (it already writes logs: `roles/logging.logWriter`, `iam.tf:182`). If the Owner's check shows `textPayload`, printing to stdout is enough |
 
 **The Mac loop** (`scripts/telemetry-report.sh`) runs every 60 seconds beside the
-orchestrator. Each pass builds the capacity line, takes the queue file by renaming it,
-and posts the capacity line and the queued events in one `entries:write` call with
-`partialSuccess` on. A failed post puts the taken events back in front of the queue for
-the next pass, and the queue is capped (10,000 lines, the oldest dropped first) so a
-long outage can't fill the disk. It keeps its access token in memory and mints a new
-one when the old one has under 10 minutes left, rather than every pass.
+orchestrator. Each pass builds the capacity line and reads the spool's files (up to 500,
+oldest first). It posts them with the capacity line in one `entries:write` call with
+`partialSuccess` on, then deletes the files that call covered. A failed post deletes
+nothing: the files stay for the next pass, with no read-modify-write to race the
+runners' writers. The spool is capped (10,000 files, the oldest deleted first) so a
+long outage can't fill the disk, and a file older than a day is deleted whether or not
+it was sent, so an entry the API keeps rejecting as invalid can't be retried forever.
+It keeps its access token in memory and mints a new one when the old one has under 10
+minutes left, rather than every pass.
+
+**A retry doesn't double a count.** Each entry carries an `insertId`: the spool file's
+name for an event, and `capacity-<host>-<epoch minute>` for a capacity line. Cloud
+Logging drops an entry whose `insertId`, timestamp and log match one it already holds
+([LogEntry](https://cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry),
+`insertId`), so re-sending a batch that the server had already taken (a timeout after a
+write, or a partial success) is safe. The deduplication is best effort, by Google's
+own description, so a rare double count is possible and the charts are not an audit.
 
 Events that sat in the queue through an outage still chart at the time they happened:
 log-based metrics count an entry in the interval its timestamp falls in, and an entry
@@ -478,11 +526,13 @@ warning.
 `images/shared/gcp-token.sh` prints an access token, and nothing else, on stdout. The
 Mac loop, the Mac session helper and (on GCP) the session helper all call it.
 
-**Which source.** If stdin carries a key, it mints from the key; with nothing on stdin,
-it takes the metadata server's token. A Mac caller always has a key to give (the loop
-from the Keychain, the session helper from the VM's key file), so a Mac never waits on a
-metadata server that isn't there; a GCP caller never has one. Only the key path is
-needed on a Mac and only the metadata path on GCP.
+**Which source.** The caller says. `gcp-token.sh --key-stdin` reads a key from stdin and
+mints from it; with no flag it takes the metadata server's token and never reads stdin.
+The script doesn't sniff stdin, because a read on an inherited, never-closed pipe (the
+way Claude Code spawns a headers helper) would hang. A Mac caller always has a key to
+give (the loop from the Keychain, the session helper from the VM's key file), so a Mac
+never waits on a metadata server that isn't there; a GCP caller never has one. Only the
+key path is needed on a Mac and only the metadata path on GCP.
 
 **The metadata path** (GCP): `GET
 http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token`
@@ -538,7 +588,7 @@ google provider's resources
 | `google_service_account.mac_telemetry`, account `mac-telemetry` | `iam.tf` | Beside the other accounts (`:136` to `:161`). No key in Terraform, so no key material in its state |
 | `google_project_iam_member.mac_telemetry`, for each of `roles/logging.logWriter` and `roles/telemetry.writer` | `iam.tf` | As mac-hosts.md specifies. `roles/telemetry.writer` already holds `logging.logEntries.create`, which is all `entries:write` checks, so `logWriter` is redundant but harmless |
 | `google_project_iam_member.runner_telemetry`, `roles/telemetry.writer` for `agent-runner` | `iam.tf`, beside `runner_logs` (`:209`) | Sessions on GCP export with `agent-runner`'s token |
-| `google_logging_metric`, one per capacity field: `agent_capacity_slots`, `_busy`, `_standby`, `_queued`, `_backlog`, `_wait_sum`, `_wait_count`, `_disk_free_gb`, `_image_age_h` | new `telemetry.tf` | Distribution metrics (a log-based metric takes a number from a line only as a distribution, [distribution metrics](https://cloud.google.com/logging/docs/logs-based-metrics/distribution-metrics)). Filter `textPayload=~"^agent-telemetry v=1 event=capacity "` plus the field with a number (`textPayload=~"\sbusy=[0-9]"`), so a `-` writes no point. Value extractor `REGEXP_EXTRACT(textPayload, "\sbusy=([0-9.]+)")`. Labels `type` and `host`, each from its own `REGEXP_EXTRACT` |
+| `google_logging_metric`, one per capacity field: `agent_capacity_slots`, `_busy`, `_standby`, `_queued`, `_backlog`, `_wait_sum`, `_wait_count`, `_disk_free_gb`, `_image_age_h` | new `telemetry.tf` | Distribution metrics (a log-based metric takes a number from a line only as a distribution, [distribution metrics](https://cloud.google.com/logging/docs/logs-based-metrics/distribution-metrics)). Filter `textPayload=~"^agent-telemetry v=1 event=capacity "` plus the field with a number (`textPayload=~" busy=[0-9]"`), so a `-` writes no point. Value extractor `REGEXP_EXTRACT(textPayload, " busy=([0-9.]+)")`. The patterns use a literal space, not `\s`, so no backslash has to survive Terraform's string escaping and the filter language's. Labels `type` and `host`, each from its own `REGEXP_EXTRACT` |
 | `google_logging_metric` `agent_lifecycle_events` | `telemetry.tf` | One counter, labels `type`, `host` and `event`. mac-hosts.md asks for one metric per event; one metric with an `event` label gives the same series, and a new event needs no Terraform change |
 | `google_logging_metric` `agent_boot_seconds` | `telemetry.tf` | Distribution of `ready`'s `boot_s`, labels `type` and `host` |
 | `google_monitoring_dashboard`, its JSON in `templates/` | `telemetry.tf` | [Below](#the-dashboard) |
@@ -561,9 +611,13 @@ split them in practice.
 
 mac-hosts.md asks for a row per type. A row per type written into the dashboard JSON
 would be a second copy of the type list, in another repo, that drifts when a type is
-added. Instead each chart groups by `type` (and, for `mac`, by host where it helps), and
-a dashboard filter on the `type` label picks one type, which gives the row-per-type
-view without a list. The charts:
+added. Instead each chart groups by its type label (and, for `mac`, by host where it helps),
+and one dashboard variable picks one type, which gives the row-per-type view without a
+list. The label is `type` on the log-based metrics and `runner.type` on Claude Code's
+metrics, and a dashboard filter matches a label by its own key, so the variable is
+bound to each chart's own label (a dashboard template variable, used in each chart's
+query) rather than one key shared by all. If a PromQL chart can't take the variable,
+those charts fall back to the row-per-type layout, which m1.s2's plan shows. The charts:
 
 - capacity, busy and standby on one chart (summed across hosts);
 - backlog and queued (the maximum across a type's orchestrators);
@@ -635,9 +689,28 @@ Telemetry changes what a session can do, in two ways:
 - A GCP session's `agent-runner` token can write telemetry.
 
 Both can only write: `roles/telemetry.writer` creates log entries, time series and
-traces, and `roles/logging.logWriter` creates log entries; neither reads anything. The
-worst a session can do is write junk data, including custom metrics, or run up
-ingestion cost. [secrets.md](secrets.md) records this exception when m3 lands.
+traces, and `roles/logging.logWriter` creates log entries; neither reads anything. But
+`logging.logEntries.create` isn't per log: a session holding either identity can write
+an entry to any log in lolay-agents, under any resource labels, so it can forge
+capacity and lifecycle lines, and no log-based metric filter can tell its entry from
+the real one. A Mac key also outlives its VM: a copy taken out of a VM stays valid until
+the key is deleted. So the dashboard's capacity and lifecycle numbers are advisory, and
+nothing here may read these logs to decide anything. Nothing in the repo does today:
+`scripts/cloud/deploy.sh`'s `smoke_log` only prints a log and never fails on its text.
+What limits the damage:
+
+- One key per Mac host, so one leak is one key, rotated with `make secret-set` and
+  deleting the old key in GCP.
+- The writer roles read nothing, so a leak exposes no data.
+- The cost of junk is Logging and Monitoring ingestion, which the
+  [cost](#cost) section prices and a budget alert would catch.
+
+A short-lived per-VM token in place of the key was considered. It doesn't fit: a session
+can run 480 minutes and Google's tokens last an hour, so the VM would need a way to
+refresh, which is the key again. Narrowing the role with an IAM condition on the log
+name isn't something the docs confirm for `logging.logEntries.create`, so it isn't
+assumed here. [secrets.md](secrets.md) records this exception when m3 lands, with the
+forgery path above.
 
 ## Unconfirmed
 
@@ -686,7 +759,7 @@ is in.
 9. **Whether the Telemetry API takes `mac-telemetry`'s writes with no
    `x-goog-user-project` header and no Service Usage Consumer role.** After m1.s2 is
    applied, m2.s1 has merged and a key is in the Keychain:
-   `security find-generic-password -s agent-images.gcp-telemetry-key -a default -w | images/shared/gcp-token.sh | sed 's/^/Authorization: Bearer /' | curl -s -o /dev/null -w '%{http_code}\n' -H @- -H 'Content-Type: application/json' -X POST https://telemetry.googleapis.com/v1/logs -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"gcp.project_id","value":{"stringValue":"lolay-agents"}}]},"scopeLogs":[{"logRecords":[{"body":{"stringValue":"telemetry check"}}]}]}]}'`
+   `security find-generic-password -s agent-images.gcp-telemetry-key -a default -w | images/shared/gcp-token.sh --key-stdin | sed 's/^/Authorization: Bearer /' | curl -s -o /dev/null -w '%{http_code}\n' -H @- -H 'Content-Type: application/json' -X POST https://telemetry.googleapis.com/v1/logs -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"gcp.project_id","value":{"stringValue":"lolay-agents"}}]},"scopeLogs":[{"logRecords":[{"body":{"stringValue":"telemetry check"}}]}]}]}'`
    Assumed: `200`. A `403` that names `serviceusage.services.use` means m1.s2 adds
    `roles/serviceusage.serviceUsageConsumer` for both accounts.
 10. **How Claude Code's metrics are named in Cloud Monitoring.** After the first
