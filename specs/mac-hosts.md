@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: running, 2026-12-15 08:30 UTC. m1.s1 (the telemetry design note) in a subagent. PR 6 (#207) merge-ready, waits for the Owner (C1). Next: PR 1's driver once the note is in, then PRs 2 and 3. Owner: not needed until the first check-in.
+Status: running, 2026-12-15 08:43 UTC. m1.s1 done: the design note is PR 1, shipping with its driver. PR 6 (#207) waits for the Owner (C1). m2 to m4 parked on host checks (C7), as m1.s1 says. Next: PR 2's driver (lolay/infrastructure) once PR 1's review round finishes, then the m1 check-in. Owner: not needed until that check-in.
 Run branch: `run/mac-hosts`
 Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
@@ -219,7 +219,7 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
 
 | # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
 |---|---|---|---|---|---|---|---|
-| 1 | - | `feature/telemetry-design` | `main` | m1.s1 | `[study]` | - | |
+| 1 | - | `feature/telemetry-design` | `main` | m1.s1 | `[study]` | - | session_01U87if4WYVviqJGozPhdSVj |
 | 2 | - | `feature/telemetry-infra` (lolay/infrastructure) | `main` | m1.s2 | `[check]` `[security]` | - | |
 | 3 | - | `feature/m2-capacity-lines` | `main` | m2.s1-s4 | `[check]` `[security]` | - | |
 | 4 | - | `feature/m3-session-telemetry` | `feature/m2-capacity-lines` | m3.s1-s3 | `[check]` `[security]` | - | |
@@ -240,12 +240,16 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 - **D3, reversible (PR 6's driver): the power checks are their own `Power` group in `triage.yaml`, not under `Restarts`.** Undo: move the two items into `Restarts`. PR 6.
 - **D4, reversible (PR 6's driver): the checks run `sh -c "pmset -g | grep -Eq ..."`, not triage's `matches:`.** How `matches:` treats multi-line output wasn't confirmed. Undo: swap in `matches:` if it anchors per line. PR 6.
 - **D5, reversible (PR 6's driver): the headless section is a `###` under "Run", after "After a host restart" and before "Over SSH".** As the step says. Undo: move it to the end as a `##`. PR 6.
+- **D6, reversible (m1.s1's author): the note's twelve design calls.** Listed in PR 1's description under "Decisions to confirm": one `agent-telemetry v=1 event=<name> ...` line format for capacity and events; GCP `capacity=-` (no type sets a session limit); GCP busy from `pool_active_sessions`; the real `claude_code_self_hosted_orchestrator_` series names; `TELEMETRY_GCP_PROJECT` kept, plus an optional Mac `TELEMETRY_GCP_LOCATION`; `gcp-token.sh` prefers a key on stdin; one lifecycle counter by `event`; the dashboard grouped by `type`; cumulative temporality with repository attributes; `otel-headers.sh` under `images/shared/claude/hooks/`; lines in `textPayload` with the supervisor posting through `entries:write`; Cloud Run events from the entrypoint, Compute Engine's from the reaper. Undo: edit the note before PR 1 merges. PR 1.
+- **D7, reversible: m1.s1's follow-ups go into the later steps' briefs, not new steps.** m2.s1's `gcp-token.sh` shares `hooks/gcp/lib.sh`'s metadata-token code rather than copying it (AGENTS.md "One source per fact"); m4.s2 passes the hook's spawn time so Cloud Run's `boot_s` counts the cold start; m4 finds a log path for the android guest's session events; the note's `images/shared/telemetry-events.sh` is the one source of the line format for m2 and m4. Undo: drop the line from the brief. PRs 3 to 5.
 
 ## Deviations
 
 1. **env: the doctor and the gate in an Anthropic cloud session.** Plan: `make doctor` then `make pre-commit`. Reality: this container is not a runner image (`AGENT_TYPE` unset), so `make doctor` takes the Linux host profile (VT-x, LXD, systemd), which can't pass here, and `triage`, `shellcheck` and `shfmt` aren't installed. Did: `GOBIN=/usr/local/bin go install github.com/lolay/triage@v0.5.0`, then `scripts/ci/install-lint-tools.sh /usr/local/bin` (CI's pinned shellcheck 0.11.0 and shfmt 3.15.0; Ubuntu's shellcheck 0.9.0 fails `cloud-lint` on main), then `AGENT_TYPE=linux make doctor` (the session profile, what `make pre-commit` needs) and `AGENT_TYPE=linux make pre-commit`: both green on main at `991a1cc`. Every brief carries these lines.
 2. **No root merges.** Plan: silent. Reality: `AGENTS.md` on main has no `Merge deploys:` line, so the merge gate clears nothing and every PR waits for the Owner; `main`'s ruleset requires the `gate` check and squash merges. Did: every PR goes to the walk as a `merge` item once it is merge-ready.
 3. **env: children get none of the personal plugin's skills.** Plan: a driver loads `personal-plan-orchestrate` and `personal-ship-it`. Reality: PR 6's driver had neither, nor `plan-models.md`, so it ran the ship flow by hand and built its `[fast]` steps on Sonnet. Did: later driver prompts carry the model map (`[deep]` opus high, `[exec]` sonnet high, `[fast]` haiku medium), the ship-it essentials (draft, `Review tier:` line and area tags, `/code-review` at the tier's level, `/security-review` for `[security]`, CI, ready) and the worker brief inline.
+4. **env: commit subjects must be Conventional Commits.** Plan: step commits as `<step id> <subject>`. Reality: a commit hook refuses that. Did: subjects are `<type>(<scope>): <step id> <subject>` (`docs(specs): m1.s1 write the telemetry design note`); every brief says so.
+5. **The spec's retention and cost were wrong.** Plan: log-based metrics kept 24 months, cost not stated. Reality (m1.s1, with Google's docs): metrics are kept 6 weeks, and the nine per-minute capacity metrics cost about $20 to $35 a month. Did: C6 for the Owner; the Goal and the capacity table's short metric names get fixed in the closing PR once C6 is answered.
 
 ## Check-in queue
 
@@ -267,6 +271,24 @@ Rec: (a) on the MacBook run `make doctor` (both `Power` checks warn), then `sudo
 Outcome: pending
 Note:
 
+### C5 Confirm the note's design calls (D6) when you review PR 1
+Kind: decision
+Rec: (a) accept the twelve calls as written in PR 1's "Decisions to confirm" (b) change some: say which, and PR 1's driver reworks the note before it merges
+Outcome: pending
+Note:
+
+### C6 Two-year retention for the capacity data
+Kind: decision
+Rec: (a) a 731-day log bucket with Log Analytics for the telemetry lines (about $0.15 a month after two years), log-based metrics for the live dashboard; PR 2 adds it (b) send the capacity numbers as OTLP gauges (24-month metric retention, cuts the $20 to $35 a month, more code in m2) (c) accept 6 weeks
+Outcome: pending
+Note:
+
+### C7 Settle the note's unconfirmed host facts
+Kind: decision
+Rec: (a) on the MacBook, run items 1, 2, 4 to 8 of `specs/telemetry.md`'s "Unconfirmed" list (item 3 is one `gcloud logging read`) and paste the output; m2 to m4 build once it's in, and items 9 and 10 wait for PR 2's apply (b) build m2 to m4 on the note's assumptions now and check them on a host afterwards, accepting rework if one is wrong
+Outcome: pending
+Note:
+
 ### C4 `specs/design.md` still says hosts are Macs with a display
 Kind: fix
 Rec: (a) fold a one-line fix into PR 5's docs step (m5.s1) so it lands with the Telemetry docs (b) a separate tiny PR now (c) drop it
@@ -279,8 +301,8 @@ Note:
 
 The formats every later milestone builds to, and the GCP resources they write into.
 
-#### ⬜ s1 - [deep] Telemetry design note
-State: running subagent, since 2026-12-15 08:15 UTC.
+#### ✅ s1 - [deep] Telemetry design note (done)
+State: done `87cbf7c`, PR 1. `specs/telemetry.md` (D1): one line format for capacity and events, the real orchestrator series names, token minting, session OTLP setup, Terraform resources, retention and cost; ten claims unconfirmed, each with its Owner command (C7).
 
 A design note under this spec's "Telemetry", from Anthropic's self-hosted runner and
 monitoring docs and Google's docs, with each claim's link:
@@ -306,6 +328,7 @@ If a claim can't be confirmed, write the one command the Owner runs to settle it
 stop for that answer.
 
 #### ⬜ s2 - [exec] GCP resources
+State: todo, waits for PR 1's review round (a `[study]` PR is built on only once its review has finished).
 
 In lolay/infrastructure's Terraform:
 - **APIs:** enable the Telemetry API.
@@ -328,6 +351,7 @@ Check: `terraform validate` and plan, and the Owner applies it.
 Every orchestrator writes the capacity line each minute.
 
 #### ⬜ s1 - [exec] Token minting
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 `images/shared/gcp-token.sh` prints an access token. It takes the token from the
 metadata server when it can reach it. Otherwise it mints one from a service account
@@ -337,6 +361,7 @@ Cover the metadata path, the key path, neither, and an error from Google. Check:
 `make pre-commit`.
 
 #### ⬜ s2 - [exec] The capacity line
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 `images/shared/capacity-line.sh` takes an orchestrator's `/metrics` page and the slot
 counts its caller passes, and prints m1.s1's line. A missing series prints as missing,
@@ -345,6 +370,7 @@ never as 0, so a broken scrape can't read as an idle pool. Tests: a fixture
 queue-wait change. Check: `make pre-commit`.
 
 #### ⬜ s3 - [fast] GCP orchestrator writes the line
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 `images/cloud/orchestrator/supervisor.sh` writes the capacity line per type each
 interval, beside its memory line, with the sources m1.s1 names. Extend
@@ -353,6 +379,7 @@ interval, beside its memory line, with the sources m1.s1 names. Extend
 `make pre-commit`.
 
 #### ⬜ s4 - [exec] Mac host writes the line
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 `scripts/telemetry-report.sh` runs every 60 seconds beside the orchestrator, started
 and stopped with it by `scripts/orchestrator-run.sh`. Each run:
@@ -381,6 +408,7 @@ Every session, Mac and GCP, exports Claude Code's metrics and events, tagged wit
 where it ran.
 
 #### ⬜ s1 - [exec] Header helper and settings
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 `images/shared/claude/otel-headers.sh` prints m1.s1's headers as JSON, with a token
 from `gcp-token.sh` (the metadata server on GCP, the VM's key on a Mac). With neither,
@@ -393,6 +421,7 @@ unconfigured install never tries to export. Prompt, response and tool detail sta
 off, the default. Check: `make pre-commit`.
 
 #### ⬜ s2 - [exec] Where a session ran
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 Resource attributes: `runner.type`, `runner.host`, `runner.vm`, `image.version`.
 - **Mac:** `scripts/vm-configure.sh` writes them into `runner.env`, whose lines reach
@@ -408,6 +437,7 @@ attributes removed, and again with the empty-setting guard removed. Check:
 `make pre-commit`.
 
 #### ⬜ s3 - [exec] The Mac VM's key
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 `vm-configure.sh` reads `gcp-telemetry-key` from the host Keychain before it touches
 the guest, the way it reads the VM's environment key, and writes it with
@@ -426,6 +456,7 @@ the telemetry env. Check: `make pre-commit`.
 Each VM's and execution's lifecycle and failures reach Cloud Logging.
 
 #### ⬜ s1 - [exec] Mac events
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 `hooks/spawn-runner` and `scripts/runner-once.sh` add m1.s1's events to a local queue
 file through one `scripts/lib.sh` helper. The watchdog and the runner's own ends (idle
@@ -439,6 +470,7 @@ and no event carries the work order. Tests: each emitter's event, checked by rem
 Check: `make pre-commit`.
 
 #### ⬜ s2 - [fast] GCP events
+State: parked, C7: built to `specs/telemetry.md`, whose host facts are unconfirmed.
 
 The supervisor's reaper and the job's entrypoint log the same events in the same
 format, for every type. Extend `tests/unit/test_supervisor.py`. Check:
