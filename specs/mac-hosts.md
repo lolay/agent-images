@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: running, 2026-12-15 08:40 UTC. Wave 1: m1.s1 (the telemetry design note) in a subagent; PR 6 (headless Mac minis) starting its driver. Next: PR 1's driver once the note is in, then PRs 2 and 3. Owner: not needed.
+Status: running, 2026-12-15 08:17 UTC. Wave 1: m1.s1 (the telemetry design note) in a subagent; PR 6 (headless Mac minis) building with its driver. Next: PR 1's driver once the note is in, then PRs 2 and 3. Owner: not needed.
 Run branch: `run/mac-hosts`
 Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
@@ -224,7 +224,7 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
 | 3 | - | `feature/m2-capacity-lines` | `main` | m2.s1-s4 | `[check]` `[security]` | - | |
 | 4 | - | `feature/m3-session-telemetry` | `feature/m2-capacity-lines` | m3.s1-s3 | `[check]` `[security]` | - | |
 | 5 | - | `feature/m4-lifecycle-events` | `feature/m2-capacity-lines` | m4.s1-s2, m5.s1 | `[check]` | - | |
-| 6 | - | `feature/m6-headless-mac-hosts` | `main` | m6.s1-s3 | `[skim]` | - | |
+| 6 | - | `feature/m6-headless-mac-hosts` | `main` | m6.s1-s3 | `[skim]` | - | session_01U87if56Cox3ACvZoKmb7Gx |
 
 PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it, and PR 2 waits on nothing but the note. Data shows up once PR 2 is applied. PR 6 has no ties to the others.
 
@@ -254,7 +254,7 @@ None yet.
 The formats every later milestone builds to, and the GCP resources they write into.
 
 #### ⬜ s1 - [deep] Telemetry design note
-State: running subagent, since 2026-12-15 08:40 UTC.
+State: running subagent, since 2026-12-15 08:15 UTC.
 
 A design note under this spec's "Telemetry", from Anthropic's self-hosted runner and
 monitoring docs and Google's docs, with each claim's link:
@@ -442,7 +442,7 @@ New Mac minis can be added as `mac` run hosts from the runbook alone, and
 `make doctor` catches a host that would sleep or stay off after a power cut.
 
 #### ⬜ s1 - [exec] Headless host setup in the runbook
-State: todo, PR 6's driver starting.
+State: running session_01U87if56Cox3ACvZoKmb7Gx (PR 6's driver), since 2026-12-15 08:16 UTC.
 
 In [runbooks/mac-host.md](../runbooks/mac-host.md), add a "Headless host (Mac mini)"
 section after "After a host restart", in fish:
@@ -467,7 +467,7 @@ Check: the fish block parses (`fish --no-execute` where fish is installed), ever
 link resolves, and `make pre-commit` passes.
 
 #### ⬜ s2 - [fast] Doctor checks for a host that sleeps
-State: todo, PR 6's driver starting.
+State: running session_01U87if56Cox3ACvZoKmb7Gx (PR 6's driver), since 2026-12-15 08:16 UTC.
 
 In [triage.yaml](../triage.yaml)'s `default` (run host) profile, add two `command`
 checks at `severity: warn`, macOS only: `pmset -g` shows `sleep 0`, and `pmset -g`
@@ -478,7 +478,7 @@ cloud session, check that `triage.yaml` validates against its schema and that
 `make pre-commit` passes.
 
 #### ⬜ s3 - [fast] Rebuild across hosts
-State: todo, PR 6's driver starting.
+State: running session_01U87if56Cox3ACvZoKmb7Gx (PR 6's driver), since 2026-12-15 08:16 UTC.
 
 In [runbooks/rebuild.md](../runbooks/rebuild.md), add a short "Several hosts"
 subsection under "Rebuild with the runners down": rebuild one host at a time
