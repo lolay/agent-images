@@ -1,8 +1,8 @@
 # Mac run hosts
 
-Status: approved 2026-12-15, not started. Owner: not needed. Run branch `run/mac-hosts` is cut once this spec merges.
+Status: running, 2026-12-15 08:40 UTC. Wave 1: m1.s1 (the telemetry design note) in a subagent; PR 6 (headless Mac minis) starting its driver. Next: PR 1's driver once the note is in, then PRs 2 and 3. Owner: not needed.
 Run branch: `run/mac-hosts`
-Root: none yet
+Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
 Budget: about $110 for the run (API-equivalent). Spent: none.
 
@@ -235,10 +235,13 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 - 2026-12-08: Telemetry is opt-in: with `TELEMETRY_GCP_PROJECT` empty, or a Mac host with no key, every source skips quietly and behaves as today, so installs without GCP are unaffected (Owner).
 - 2026-12-08: The Mac VM's telemetry key goes in through `vm-configure` at VM start, the same path as the environment secret, not the image (Owner). Q3 closed.
 - 2026-12-08: The goal is a capacity dashboard by type over time (capacity, busy, backlog), plus Claude Code's per-session usage telemetry, runner tags, and runner lifecycle events (Owner).
+- **D1, reversible: m1.s1's design note is its own spec, `specs/telemetry.md`, not a section of this file.** m1.s1 says "under this spec's Telemetry", but only the root writes this file and code PRs never touch it, so PR 1 carries the note as `specs/telemetry.md` (plus its `specs/README.md` row), and this file's "Telemetry" section links it once PR 1 merges. It is also the living spec for the capability after the run. Undo: fold the note into this file's "Telemetry" section in the closing PR and delete `specs/telemetry.md`. PR 1.
+- **D2, reversible: m6.s1 names the telemetry key without a link.** m6.s1 links m5.s1's "Telemetry" section, which PR 5 writes later, and its check says every link resolves. PR 6 says the key is optional (only with telemetry on) in plain text; PR 5 adds the link when it adds the section. Undo: none needed once PR 5 lands. PR 6.
 
 ## Deviations
 
-None yet.
+1. **env: the doctor and the gate in an Anthropic cloud session.** Plan: `make doctor` then `make pre-commit`. Reality: this container is not a runner image (`AGENT_TYPE` unset), so `make doctor` takes the Linux host profile (VT-x, LXD, systemd), which can't pass here, and `triage`, `shellcheck` and `shfmt` aren't installed. Did: `GOBIN=/usr/local/bin go install github.com/lolay/triage@v0.5.0`, then `scripts/ci/install-lint-tools.sh /usr/local/bin` (CI's pinned shellcheck 0.11.0 and shfmt 3.15.0; Ubuntu's shellcheck 0.9.0 fails `cloud-lint` on main), then `AGENT_TYPE=linux make doctor` (the session profile, what `make pre-commit` needs) and `AGENT_TYPE=linux make pre-commit`: both green on main at `991a1cc`. Every brief carries these lines.
+2. **No root merges.** Plan: silent. Reality: `AGENTS.md` on main has no `Merge deploys:` line, so the merge gate clears nothing and every PR waits for the Owner; `main`'s ruleset requires the `gate` check and squash merges. Did: every PR goes to the walk as a `merge` item once it is merge-ready.
 
 ## Check-in queue
 
@@ -251,6 +254,7 @@ None yet.
 The formats every later milestone builds to, and the GCP resources they write into.
 
 #### ⬜ s1 - [deep] Telemetry design note
+State: running subagent, since 2026-12-15 08:40 UTC.
 
 A design note under this spec's "Telemetry", from Anthropic's self-hosted runner and
 monitoring docs and Google's docs, with each claim's link:
@@ -438,6 +442,7 @@ New Mac minis can be added as `mac` run hosts from the runbook alone, and
 `make doctor` catches a host that would sleep or stay off after a power cut.
 
 #### ⬜ s1 - [exec] Headless host setup in the runbook
+State: todo, PR 6's driver starting.
 
 In [runbooks/mac-host.md](../runbooks/mac-host.md), add a "Headless host (Mac mini)"
 section after "After a host restart", in fish:
@@ -462,6 +467,7 @@ Check: the fish block parses (`fish --no-execute` where fish is installed), ever
 link resolves, and `make pre-commit` passes.
 
 #### ⬜ s2 - [fast] Doctor checks for a host that sleeps
+State: todo, PR 6's driver starting.
 
 In [triage.yaml](../triage.yaml)'s `default` (run host) profile, add two `command`
 checks at `severity: warn`, macOS only: `pmset -g` shows `sleep 0`, and `pmset -g`
@@ -472,6 +478,7 @@ cloud session, check that `triage.yaml` validates against its schema and that
 `make pre-commit` passes.
 
 #### ⬜ s3 - [fast] Rebuild across hosts
+State: todo, PR 6's driver starting.
 
 In [runbooks/rebuild.md](../runbooks/rebuild.md), add a short "Several hosts"
 subsection under "Rebuild with the runners down": rebuild one host at a time
