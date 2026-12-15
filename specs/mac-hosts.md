@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: running, 2026-12-15 09:08 UTC. PR 1 (#208, the design note) and PR 6 (#207) merge-ready, waiting for the Owner. PR 2 (lolay/infrastructure Terraform, without `mac-telemetry`) starting its driver. m2 to m4 parked on host checks (C7) and the Mac key (C8). Next: the m1 check-in once PR 2 is built. Owner: not needed until that check-in.
+Status: running, 2026-12-15 09:08 UTC. PR 1 (#208, the design note) and PR 6 (#207) merge-ready, waiting for the Owner. PR 2 (lolay/infrastructure Terraform, without `mac-telemetry`) building with its driver. m2 to m4 parked on host checks (C7) and the Mac key (C8). Next: the m1 check-in once PR 2 is built. Owner: not needed until that check-in.
 Run branch: `run/mac-hosts`
 Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
@@ -220,7 +220,7 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
 | # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
 |---|---|---|---|---|---|---|---|
 | 1 | [#208](https://github.com/lolay/agent-images/pull/208) | `feature/telemetry-design` | `main` | m1.s1 | `[study]` | ready, waits for the Owner (C9) | session_01U87if4WYVviqJGozPhdSVj |
-| 2 | - | `feature/telemetry-infra` (lolay/infrastructure) | `main` | m1.s2 | `[check]` `[security]` | - | |
+| 2 | - | `feature/telemetry-infra` (lolay/infrastructure) | `main` | m1.s2 | `[check]` `[security]` | - | session_01U87if73txgZ1TgsFv1Fnqs |
 | 3 | - | `feature/m2-capacity-lines` | `main` | m2.s1-s4 | `[check]` `[security]` | - | |
 | 4 | - | `feature/m3-session-telemetry` | `feature/m2-capacity-lines` | m3.s1-s3 | `[check]` `[security]` | - | |
 | 5 | - | `feature/m4-lifecycle-events` | `feature/m2-capacity-lines` | m4.s1-s2, m5.s1 | `[check]` | - | |
@@ -343,7 +343,7 @@ If a claim can't be confirmed, write the one command the Owner runs to settle it
 stop for that answer.
 
 #### ⬜ s2 - [exec] GCP resources
-State: todo, PR 2's driver starting. Without `mac-telemetry` (C8), with the log bucket (D8).
+State: running session_01U87if73txgZ1TgsFv1Fnqs (PR 2's driver), since 2026-12-15 09:02 UTC. Without `mac-telemetry` (C8), with the log bucket (D8).
 
 In lolay/infrastructure's Terraform:
 - **APIs:** enable the Telemetry API.
