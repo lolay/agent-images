@@ -1,0 +1,494 @@
+# Mac run hosts
+
+Status: approved 2026-12-15, not started. Owner: not needed. Run branch `run/mac-hosts` is cut once this spec merges.
+Run branch: `run/mac-hosts`
+Root: none yet
+Handle: dipper
+Budget: about $110 for the run (API-equivalent). Spent: none.
+
+## Goal
+
+Add more `mac` capacity than the M1 MacBook and M1 iMac give today by adding Mac minis
+as run hosts. Each host adds two sessions, which is Apple's limit
+([design.md](design.md), "Constraints"), so four minis add eight. Each mini sits
+headless on a desk, comes back on its own after a power cut, and builds its own image
+the way the Macs do today. Scheduling across hosts already works: each host runs its
+own orchestrator against the same `mac` environment, and runner labels carry the
+host's name (`RUNNER_LABEL_PREFIX`).
+
+Before buying, measure. The Owner's goal (2026-12-08): a dashboard of self-hosted
+capacity by runner type over time (what's there, what's in use, what's backlogged),
+plus general usage tracking from the Claude client itself. It starts in the Owner's
+own (lolay) GCP project, with nothing installed on a host. It has three sources, each
+in a plain format, so Agerpoint can later send the same data to Datadog:
+
+1. **Capacity lines.** Every orchestrator writes one line per type each minute to
+   Cloud Logging: capacity, busy, standby, backlog (sessions queued with no slot),
+   queue wait, and for a Mac host its free disk and image age. Backlog and queue wait
+   say when another mini is worth buying.
+2. **Session telemetry.** Every session's Claude Code exports OpenTelemetry to Google's
+   Telemetry API: sessions, active time, cost, tokens, commits and pull requests, and
+   an event per API request and tool call. Each session is tagged with where it ran
+   (`runner.type`, `runner.host`, `runner.vm`, `image.version`), so usage splits by
+   type and host. Prompt and response text stay redacted.
+3. **Runner lifecycle events.** Each VM or execution's clone, ready (with boot
+   seconds), session start and end, deletion and failures: configure failed, the
+   watchdog's terminate, idle release, the 480-minute kill. These show slow boots and
+   flaky hosts.
+
+Log-based metrics turn the lines and events into time series, kept for 24 months, and
+one Cloud Monitoring dashboard shows all three per type.
+
+Telemetry is opt-in. Anyone running this repo without GCP, or without the setting,
+gets today's behavior: with `TELEMETRY_GCP_PROJECT` empty (the default), no loop
+starts, no event is queued, no key goes into a VM, and no session has telemetry on.
+A Mac host with the setting but no key in its Keychain does the same and says so
+once in its log.
+
+Not planned:
+- Fleet-wide make targets (`fleet-status`, `fleet-rollout` over SSH). With three to
+  six hosts, a rebuild is three make targets per host. Build them when that becomes a
+  chore, or past six hosts.
+- A registry for the Mac image (Q2): each host builds its own. Revisit if builds take
+  too long per host, or a host can't build.
+
+## Hardware
+
+Sizing comes from the repo's defaults: two VMs at `VM_CPU=4` and `VM_MEMORY_GB=12`
+([Makefile.md](../Makefile.md)), so 24 GB for the VMs plus about 8 GB for macOS, Tart and
+the orchestrator. That makes 32 GB the right amount and 24 GB the floor (with
+`VM_MEMORY_GB=10`). For disk, `agent-macos` takes about 90 GB (`tart list`'s Size,
+measured 2026-12-07 on the MacBook; its virtual disk is about 140 GB). Each host
+builds its own image (see "Images"), so at a build's peak it holds the cached Xcode
+base image (about 80 GB), `agent-macos` and `agent-macos-next`, plus macOS and the
+runner VMs' copy-on-write writes: about 330 GB, which leaves a 512 GB mini about
+130 GB free. `make image-prune` after each build keeps it there. `du` overstates
+usage, since it counts each clone in full. A mini that runs short takes its own external NVMe drive (2 TB in a USB4
+enclosure, about $200 to $250) with `TART_HOME` pointed at it. VM disks can't live on
+shared network storage: Tart's copy-on-write clones work only within one local volume,
+and the VMs need local disk speed. A build runs with the host's runners down (below),
+so its 16 GB build VM (`BUILD_MEMORY_GB`) fits in 32 GB.
+
+Prices checked 2026-12-07: Apple's list prices from
+[macprices.net](https://www.macprices.net/mac-mini/), because Apple's store pages don't
+show prices without JavaScript. Confirm them on [apple.com](https://www.apple.com/shop/buy-mac/mac-mini)
+before you order.
+
+| Mac mini | CPU | Price | Sessions | Per session |
+| --- | --- | --- | --- | --- |
+| M6, 24 GB, 512 GB | 12-core (2 super, 4 performance, 6 efficiency) | $1,299 | 2 at `VM_MEMORY_GB=10` | $650 |
+| **M6, 32 GB, 512 GB** (pick) | same | $1,499 | 2 at the default 12 GB | $750 |
+| M6, 32 GB, 1 TB | same | $1,799 | 2 | $900 |
+| M5 Pro, 48 GB, 512 GB | 15-core (5 super, 10 performance) | $2,299 | 2, or bigger VMs | $1,150 |
+
+The M6 tops out at 32 GB, and the M5 Pro goes to 64 GB. 10 Gb Ethernet is $100 more on
+either. Skip it: each host downloads the base image from the internet itself, so the
+LAN isn't the bottleneck. The M5 Pro only pays off if sessions need more cores than four.
+
+### Desk setup
+
+Apple silicon Macs run headless: with no monitor attached, macOS creates a virtual
+display, and Tart guests have their own displays. A host doesn't need a monitor to run
+VMs. What a KVM gives you is a screen when Screen Sharing can't reach the host: a stuck
+update, the network down, first setup.
+
+The Owner's pick (2026-12-07): the spare monitor, a 4-port KVM switch, and a compact
+wired keyboard with a built-in touchpad. No IP KVM: it buys less on a Mac than on a PC,
+because there's no firmware screen and Recovery needs a hand on the power button.
+
+| Item | Pick | Price seen | Why |
+| --- | --- | --- | --- |
+| KVM switch | 4-port HDMI + USB KVM with EDID emulation on every port, and a USB 2.0 hub or pass-through port | $130 to $325 ([generic, Newegg](https://www.newegg.com/p/1DJ-00Z3-000Y4) to [IOGEAR](https://iogear.com/products/gcs1794mdpkit)) | With EDID emulation, every Mac sees a monitor even when the switch isn't on it, so no dummy plugs. Check the spec sheet says emulation is per port. Plug the keyboard into the hub or pass-through port: a keyboard with a touchpad is a composite USB device, and KVM keyboard-emulation ports usually pass only the keys |
+| Keyboard | Compact wired keyboard with a touchpad: [Adesso AKB-410UB SlimTouch Mini](https://www.walmart.com/ip/13214994), or the [Perixx PERIBOARD-515H](https://www.newegg.com/p/32N-04VW-002F5) | About $47 to $50 | One cable and one small footprint for keyboard and pointer |
+| Rack (optional) | A 10-inch desktop rack, 8U, with a 2U Mac mini shelf per mini and 1U for the KVM | About $150 to $300 all in; shelves vary most ([DeskPi RackMate review](https://www.servethehome.com/deskpi-rackmate-t0-4u-10in-rack-mini-review/), [3D-printed 2U M4 mounts](https://www.etsy.com/listing/4313008582/)) | Four minis and the KVM fit in about 9U, roughly 12 by 12 by 16 inches. 2U shelves leave the bottom air intake clear. Don't stack minis directly on each other. A plain shelf with four minis side by side (20 inches wide) costs nothing |
+| Shelf (instead of the rack) | A wide monitor riser, about 32 to 38 inches, with at least 3.5 inches underneath: the monitor on top, the minis and the KVM underneath with their backs open, and the keyboard in front of them | About $30 to $55 ([Walmart monitor shelves](https://www.walmart.com/c/kp/monitor-shelves), [Staples wide risers](https://www.staples.com/buy/wide-monitor-risers-0awz04a)) | A Mac mini is about 2 inches tall and 5 inches square, so four with gaps take about 24 inches, plus about 9 for the KVM. Check the listed clearance and weight rating |
+| Cables | USB-A to USB-C adapters for the KVM's USB leads | About $15 | The M4 chassis has only USB-C. Check that the M6 is the same |
+
+Mounts made for the M4 Mac mini fit the M6 only if it kept the M4's 5 by 5 inch
+chassis. Check that before you order shelves. A UPS is optional: after a power cut, a
+host with automatic restart and automatic login is back within minutes, and its
+sessions requeue.
+
+### Costs and payback
+
+| | Without the rack | With the rack |
+| --- | --- | --- |
+| One-time, shared | About $200 (KVM $150, keyboard $50) | About $350 (plus the rack, $150) |
+| Per mini | $1,515 (mini, adapter) | $1,555 (plus a shelf) |
+| Four minis | About $6,260 | About $6,570 |
+
+Power is about $3 a month per mini (around 25 W average).
+
+The payback compares one mini, two sessions, with buying the same two sessions
+elsewhere, using the per-mini cost with the rack plus a quarter of the shared cost
+(about $1,640):
+
+| Compared with | Rate (unverified, check first) | Monthly cost of two sessions | Payback |
+| --- | --- | --- | --- |
+| An EC2 Mac host kept up all the time | About $0.88/hr (`mac2-m2.metal`, on demand) | About $640 | About 2.5 months |
+| GitHub-hosted macOS, light use: 40 session-hours a month | About $4 a session-hour | About $160 | About 10 months |
+| GitHub-hosted macOS, moderate: 160 session-hours | same | About $640 | About 2.5 months |
+| GitHub-hosted macOS, heavy: 350 session-hours | same | About $1,400 | About 1.2 months |
+
+A mini pays for itself within a quarter against anything kept running, and within a
+year at light per-minute use. The hourly rates are the numbers to check before you
+decide. Moderate use means both slots busy about four hours a working day.
+
+## Images
+
+Each Mac builds its own image (Owner, 2026-12-08), as the hosts do today: no registry,
+and nothing secret leaves the host in an image. A build needs a VM slot, so a host's
+runners stop for it ([rebuild.md](../runbooks/rebuild.md), "Rebuild with the runners
+down"). With several hosts, rebuild one at a time, so the pool loses two slots at
+once, not all of them.
+
+## Telemetry
+
+m1.s1 settles every format and source here before anything is built.
+
+**Off unless set:** every source checks `TELEMETRY_GCP_PROJECT` (in `.env` on a Mac,
+`infra/gcp/project.env` on GCP; m1.s1 confirms the name), and on a Mac the
+`gcp-telemetry-key` Keychain item too. Missing either, it skips quietly: nothing
+fails, nothing retries, nothing is written to disk to send later.
+
+**Capacity line:** one per type per orchestrator per minute.
+
+| Field | Mac host | GCP type |
+| --- | --- | --- |
+| `type`, `host` | `mac`, `RUNNER_LABEL_PREFIX` | The type's name, `gcp` |
+| capacity | `RUNNER_MAX` | The type's concurrent session limit, from `infra/gcp/<type>.env` |
+| busy | Runner VMs whose `/healthz` reports `active_sessions` above 0, read with `tart exec`, the way `make vm-status` does | From the orchestrator's `/metrics`, or the running executions (s1) |
+| standby | Runner VMs up with no session | Same source as busy |
+| backlog | The orchestrator's `queue_pending_sessions` and `pool_pending_sessions` | Same |
+| queue wait | `session_queue_wait_seconds`' sum and count, the change since the last line | Same |
+| disk free, image age | Free space on the Tart volume; `agent-macos`'s build date | None: Cloud Run has no host |
+
+**Session telemetry:** Claude Code's metrics and events over OTLP `http/protobuf` to
+`telemetry.googleapis.com`. The bearer token comes from an `otelHeadersHelper` script
+that Claude Code runs every 29 minutes.
+
+**Lifecycle events:** one line per event, the same format on both backends.
+
+| Source | Sends | Identity |
+| --- | --- | --- |
+| GCP orchestrator (`e2-micro` supervisor) | Capacity lines, and its reaper's lifecycle events, to its log, which already reaches Cloud Logging | `agent-orchestrator`, which already writes logs |
+| GCP session | Session telemetry | `agent-runner`'s token from the metadata server, which sessions already reach for the buckets ([gcp.md](gcp.md)), plus the Telemetry API's writer role |
+| Mac host | Capacity lines and lifecycle events, from one loop beside the orchestrator, to the Logging API's `entries:write` | `mac-telemetry`, with only the log and telemetry writer roles. Its key is in the host Keychain, one key per host, and is passed to `openssl` on stdin to mint a token, never written to disk |
+| Mac session | Session telemetry | The same key, written into the VM by `vm-configure` at start (Q3) |
+
+What a session can reach changes: a Mac session can read the telemetry key in its
+VM, and a GCP session's `agent-runner` token can write telemetry. Both can only
+write metrics and logs, never read them. The worst a session can do is write junk
+data or run up ingestion cost. [secrets.md](secrets.md) records that
+exception when m3 lands.
+
+## Shape
+
+Creates:
+- `images/shared/gcp-token.sh`: mints an access token from the metadata server or a service account key; the Mac host loop and the session helper both need it, and no script does this today
+- `images/shared/claude/otel-headers.sh`: the `otelHeadersHelper` script, a thin wrapper that prints `gcp-token.sh`'s token as headers
+- `images/shared/capacity-line.sh`: turns an orchestrator's `/metrics` plus its slot counts into the capacity line; the GCP supervisor and the Mac host both use it
+- `scripts/telemetry-report.sh`: the Mac host's loop (capacity line, queued lifecycle events, posted to Cloud Logging); it holds a credential, so it stays out of `orchestrator-run.sh`
+- `tests/unit/test_gcp_token.py`, `tests/unit/test_capacity_line.py`, `tests/unit/test_telemetry_report.py`: tests for the new scripts
+Modifies:
+- `images/shared/claude/settings.json`
+- `images/cloud/orchestrator/supervisor.sh`
+- `images/cloud/runner/merge-settings.sh` (guess)
+- `scripts/cloud/job-spec.sh` (guess: the GCP runner's resource attributes)
+- `scripts/orchestrator-run.sh`
+- `scripts/runner-once.sh`
+- `scripts/vm-configure.sh`
+- `hooks/spawn-runner`
+- `scripts/lib.sh`
+- `.env.example`
+- `Makefile.md`
+- `tests/unit/test_supervisor.py`, `test_host_runners.py`, `test_spawn_runner.py`, `test_shared_runner.py`
+- `runbooks/mac-host.md`, `runbooks/rebuild.md`, `runbooks/README.md`
+- `tests/sessions/mac.md`, `tests/sessions/linux.md`
+- `triage.yaml`
+- `specs/gcp.md`, `specs/design.md`, `specs/secrets.md`, `specs/README.md`, `specs/mac-hosts.md`
+- lolay/infrastructure: the APIs, `mac-telemetry`, `agent-runner`'s role, the log-based metrics and the dashboard (guess: file names)
+
+## Execution
+
+Recommended: personal-plan-orchestrate, Opus high (rule 2). Two repos and six PRs; m6 (the Mac minis) runs alongside the telemetry chain. 15 steps: 1 `[deep]`, 9 `[exec]`, 5 `[fast]`, no `[xdeep]`. m1.s1 is `[deep]` because every source is an external contract (the orchestrator's metric names, the runner's `/healthz`, the Telemetry API's required attributes and role, `otelHeadersHelper` on a self-hosted runner), and a wrong guess draws a plausible but wrong dashboard or drops data with no error.
+Runner-up: none worth it at this size. One session would carry two repos and six PRs in one context.
+Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
+
+## PRs
+
+| # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
+|---|---|---|---|---|---|---|---|
+| 1 | - | `feature/telemetry-design` | `main` | m1.s1 | `[study]` | - | |
+| 2 | - | `feature/telemetry-infra` (lolay/infrastructure) | `main` | m1.s2 | `[check]` `[security]` | - | |
+| 3 | - | `feature/m2-capacity-lines` | `main` | m2.s1-s4 | `[check]` `[security]` | - | |
+| 4 | - | `feature/m3-session-telemetry` | `feature/m2-capacity-lines` | m3.s1-s3 | `[check]` `[security]` | - | |
+| 5 | - | `feature/m4-lifecycle-events` | `feature/m2-capacity-lines` | m4.s1-s2, m5.s1 | `[check]` | - | |
+| 6 | - | `feature/m6-headless-mac-hosts` | `main` | m6.s1-s3 | `[skim]` | - | |
+
+PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it, and PR 2 waits on nothing but the note. Data shows up once PR 2 is applied. PR 6 has no ties to the others.
+
+## Decision log
+
+- 2026-12-08: Each Mac builds its own image; no registry (Owner). Q2 closed.
+- 2026-12-08: Telemetry goes inside the orchestrators and runners with their own identities, nothing installed on a host (Owner). Replaces the per-host collector of the 2026-12-07 draft.
+- 2026-12-08: Telemetry is opt-in: with `TELEMETRY_GCP_PROJECT` empty, or a Mac host with no key, every source skips quietly and behaves as today, so installs without GCP are unaffected (Owner).
+- 2026-12-08: The Mac VM's telemetry key goes in through `vm-configure` at VM start, the same path as the environment secret, not the image (Owner). Q3 closed.
+- 2026-12-08: The goal is a capacity dashboard by type over time (capacity, busy, backlog), plus Claude Code's per-session usage telemetry, runner tags, and runner lifecycle events (Owner).
+
+## Deviations
+
+None yet.
+
+## Check-in queue
+
+None yet.
+
+## Steps
+
+### ⬜ m1 - Telemetry design and infrastructure
+
+The formats every later milestone builds to, and the GCP resources they write into.
+
+#### ⬜ s1 - [deep] Telemetry design note
+
+A design note under this spec's "Telemetry", from Anthropic's self-hosted runner and
+monitoring docs and Google's docs, with each claim's link:
+
+- **Capacity line:** the exact `key=value` format, the same on both backends, and
+  where each field comes from. Check every orchestrator and runner metric name against
+  a real Mac host's `curl -s localhost:8080/metrics` and one runner VM's `/healthz`,
+  which the Owner pastes. Say how a GCP type's capacity and busy count are read, and
+  how the queue-wait histogram becomes per-minute numbers (the change in sum and
+  count since the last line).
+- **Lifecycle events:** the event names, their fields, and where each is emitted.
+- **Session telemetry:** the endpoint, the resource attributes and headers the
+  Telemetry API requires (`gcp.project_id`, the location label), the writer role,
+  and whether `otelHeadersHelper` and the `env` block in the user settings the images
+  ship take effect on a self-hosted runner.
+- **Minting tokens:** how `gcp-token.sh` mints an OAuth token from a service account
+  key with `openssl`, `curl` and `plutil` only, and when to take one from the
+  metadata server instead.
+- **Infrastructure:** the Terraform resources for m1.s2, and the monthly cost at this
+  volume.
+
+If a claim can't be confirmed, write the one command the Owner runs to settle it, and
+stop for that answer.
+
+#### ⬜ s2 - [exec] GCP resources
+
+In lolay/infrastructure's Terraform:
+- **APIs:** enable the Telemetry API.
+- **`agent-runner`:** give it the Telemetry API's writer role.
+- **`mac-telemetry`:** a service account with only `roles/logging.logWriter` and the
+  telemetry writer role. Keys aren't made in Terraform, so key material stays out of
+  its state. First check the org policy `iam.disableServiceAccountKeyCreation`. If
+  it's enforced, stop and ask the Owner.
+- **Log-based metrics:** one per capacity field and one per lifecycle event, labelled
+  by type and host.
+- **One Cloud Monitoring dashboard,** a row per type:
+  - capacity, busy and standby on one chart, then backlog, then queue wait;
+  - sessions, active hours, cost and tokens from Claude Code's metrics;
+  - VM boot seconds and failures by event.
+
+Check: `terraform validate` and plan, and the Owner applies it.
+
+### ⬜ m2 - Capacity lines
+
+Every orchestrator writes the capacity line each minute.
+
+#### ⬜ s1 - [exec] Token minting
+
+`images/shared/gcp-token.sh` prints an access token. It takes the token from the
+metadata server when it can reach it. Otherwise it mints one from a service account
+key read on stdin, using s1's method. It never prints or logs the key. Tests: fakes
+for `curl` and `openssl` that reject malformed requests (AGENTS.md "Test fakes").
+Cover the metadata path, the key path, neither, and an error from Google. Check:
+`make pre-commit`.
+
+#### ⬜ s2 - [exec] The capacity line
+
+`images/shared/capacity-line.sh` takes an orchestrator's `/metrics` page and the slot
+counts its caller passes, and prints m1.s1's line. A missing series prints as missing,
+never as 0, so a broken scrape can't read as an idle pool. Tests: a fixture
+`/metrics` page from m1.s1, a missing series, and two calls in a row for the
+queue-wait change. Check: `make pre-commit`.
+
+#### ⬜ s3 - [fast] GCP orchestrator writes the line
+
+`images/cloud/orchestrator/supervisor.sh` writes the capacity line per type each
+interval, beside its memory line, with the sources m1.s1 names. Extend
+`tests/unit/test_supervisor.py` to assert the line for every type in
+`infra/gcp/*.env`, not one named type (AGENTS.md "Tests that can fail"). Check:
+`make pre-commit`.
+
+#### ⬜ s4 - [exec] Mac host writes the line
+
+`scripts/telemetry-report.sh` runs every 60 seconds beside the orchestrator, started
+and stopped with it by `scripts/orchestrator-run.sh`. Each run:
+1. reads `RUNNER_MAX`, each runner VM's `/healthz` (through `tart exec`), the
+   orchestrator's `/metrics`, free disk and `agent-macos`'s build date;
+2. builds the line with s2;
+3. gets a token from s1, with the host's `gcp-telemetry-key` from the Keychain on
+   stdin;
+4. posts the line to Cloud Logging, with any lifecycle events m4 has queued.
+
+With `TELEMETRY_GCP_PROJECT` empty, `orchestrator-run.sh` doesn't start the loop.
+With it set and no key, the loop skips the post and says so once in its log. A failed post keeps
+the queued events and retries next interval. The loop never stops the orchestrator,
+and it ends with it. The key and the token never reach a log, a process list or a VM.
+
+Add the GCP project setting to [.env.example](../.env.example) and
+[Makefile.md](../Makefile.md). Add the Keychain entry to design.md's "Secrets in the
+host Keychain" row. Tests: fakes for `security`, `tart`, `openssl` and `curl` that
+reject unknown subcommands and malformed requests. Cover no key, a failed post that
+keeps its events, and the key's absence from every log line. Check:
+`make pre-commit`.
+
+### ⬜ m3 - Session telemetry
+
+Every session, Mac and GCP, exports Claude Code's metrics and events, tagged with
+where it ran.
+
+#### ⬜ s1 - [exec] Header helper and settings
+
+`images/shared/claude/otel-headers.sh` prints m1.s1's headers as JSON, with a token
+from `gcp-token.sh` (the metadata server on GCP, the VM's key on a Mac). With neither,
+it exits non-zero and prints nothing. `images/shared/claude/settings.json`, which
+every image ships, gets only `otelHeadersHelper`, which Claude Code calls only with
+telemetry on. Telemetry itself (`CLAUDE_CODE_ENABLE_TELEMETRY`, the OTLP exporters,
+protocol, endpoint and `gcp.project_id`) is turned on per session by s2's env, and
+only when `TELEMETRY_GCP_PROJECT` is set (and on a Mac, the key was delivered), so an
+unconfigured install never tries to export. Prompt, response and tool detail stay
+off, the default. Check: `make pre-commit`.
+
+#### ⬜ s2 - [exec] Where a session ran
+
+Resource attributes: `runner.type`, `runner.host`, `runner.vm`, `image.version`.
+- **Mac:** `scripts/vm-configure.sh` writes them into `runner.env`, whose lines reach
+  every session.
+- **GCP:** the job spec sets the type and execution, or the image's entrypoint does if
+  the job spec can't.
+
+Both paths also write s1's telemetry env, and only when `TELEMETRY_GCP_PROJECT` is
+set. A test reads every image's settings and every type's env file (AGENTS.md "Tests
+that can fail"), and fails if any type lacks the helper or the attributes, or if any
+type turns telemetry on with the setting empty. Watch it fail with one type's
+attributes removed, and again with the empty-setting guard removed. Check:
+`make pre-commit`.
+
+#### ⬜ s3 - [exec] The Mac VM's key
+
+`vm-configure.sh` reads `gcp-telemetry-key` from the host Keychain before it touches
+the guest, the way it reads the VM's environment key, and writes it with
+`guest_write` (`tart exec -i` stdin, `umask 077`, written to `.partial` then renamed)
+to `~/.config/agent-runner/gcp-telemetry-key`, before `runner.env`. With the setting
+empty or no Keychain item, it writes no key and no telemetry env, and the VM runs as
+today. Never through `runner.env`, an argument, a log, the image or the repo. Record the exception in
+[secrets.md](secrets.md) and design.md's "No secrets for sessions" row: a session can
+read a write-only telemetry key, and the rest of the deferral stands. Tests: the key
+never shows in a process list or a log, checked with a fake `tart` that rejects
+unknown subcommands, plus a run with no Keychain item that writes neither the key nor
+the telemetry env. Check: `make pre-commit`.
+
+### ⬜ m4 - Runner lifecycle events
+
+Each VM's and execution's lifecycle and failures reach Cloud Logging.
+
+#### ⬜ s1 - [exec] Mac events
+
+`hooks/spawn-runner` and `scripts/runner-once.sh` add m1.s1's events to a local queue
+file through one `scripts/lib.sh` helper. The watchdog and the runner's own ends (idle
+release, the kill) run in the guest, so the host reads them from the guest log it
+already copies, or m1.s1 names a better signal. The events are clone, ready
+with boot seconds, session start and end, deletion, configure failed, the watchdog's
+terminate, idle release and the 480-minute kill. m2.s4's loop ships the queue. With
+`TELEMETRY_GCP_PROJECT` empty the helper does nothing, so the queue never grows on a
+host with no loop to ship it. A failed write never fails the hook or the runner job,
+and no event carries the work order. Tests: each emitter's event, checked by removing it and watching the test fail.
+Check: `make pre-commit`.
+
+#### ⬜ s2 - [fast] GCP events
+
+The supervisor's reaper and the job's entrypoint log the same events in the same
+format, for every type. Extend `tests/unit/test_supervisor.py`. Check:
+`make pre-commit`.
+
+### ⬜ m5 - Dashboard docs and checks
+
+#### ⬜ s1 - [fast] Runbook and session checks
+
+A "Telemetry" section in [runbooks/mac-host.md](../runbooks/mac-host.md), and a
+matching note in [gcp.md](gcp.md). It covers:
+- where the dashboard is, and what each chart means;
+- a few saved queries: sessions and cost by repo, and session length from first to
+  last event per `session.id`;
+- adding a host, which is making its key with `gcloud` and running
+  `make secret-set NAME=gcp-telemetry-key`, done by the Owner, and nothing else.
+
+Add checks to [tests/sessions/mac.md](../tests/sessions/mac.md) and
+[tests/sessions/linux.md](../tests/sessions/linux.md): during a session, the host's busy
+count reaches 1 within two minutes, the session's metrics show with its `runner.*`
+tags, and its ready event shows boot seconds. Add the monthly GCP cost from m1.s1 to
+"Costs and payback". Check: `make pre-commit`.
+
+### ⬜ m6 - Headless Mac mini hosts
+
+New Mac minis can be added as `mac` run hosts from the runbook alone, and
+`make doctor` catches a host that would sleep or stay off after a power cut.
+
+#### ⬜ s1 - [exec] Headless host setup in the runbook
+
+In [runbooks/mac-host.md](../runbooks/mac-host.md), add a "Headless host (Mac mini)"
+section after "After a host restart", in fish:
+
+- Power: `sudo pmset -a sleep 0 displaysleep 0 disksleep 0 autorestart 1 womp 1`, so the
+  host never sleeps and comes back after a power cut. Explain each flag in a line.
+- Automatic login with FileVault off, linking the existing restart table instead of
+  copying it.
+- Remote access: Screen Sharing and Remote Login on, linking the existing "Over SSH"
+  note about unlocking the keychain.
+- A display: the KVM with per-port EDID emulation, or a dummy plug, linking the
+  spec's "Desk setup".
+- Joining the pool: the same environment secret as the other Macs
+  (`make secret-set NAME=claude-environment-secret`), a unique LocalHostName, since it
+  becomes `RUNNER_LABEL_PREFIX`, its own `make build`, and its telemetry key
+  (m5.s1).
+- Sizing: a 24 GB host sets `VM_MEMORY_GB=10` in `.env`.
+
+Also add the spec to [specs/README.md](README.md) and update the mac-host.md line in
+[runbooks/README.md](../runbooks/README.md) to mention Mac minis.
+Check: the fish block parses (`fish --no-execute` where fish is installed), every
+link resolves, and `make pre-commit` passes.
+
+#### ⬜ s2 - [fast] Doctor checks for a host that sleeps
+
+In [triage.yaml](../triage.yaml)'s `default` (run host) profile, add two `command`
+checks at `severity: warn`, macOS only: `pmset -g` shows `sleep 0`, and `pmset -g`
+shows `autorestart 1`. Each hint is the s1 `pmset` command. They are warnings because a
+laptop host (the MacBook) can't keep `autorestart`. Check: `make doctor` on the
+MacBook shows both as warnings, and they turn green after the `pmset` command. In a
+cloud session, check that `triage.yaml` validates against its schema and that
+`make pre-commit` passes.
+
+#### ⬜ s3 - [fast] Rebuild across hosts
+
+In [runbooks/rebuild.md](../runbooks/rebuild.md), add a short "Several hosts"
+subsection under "Rebuild with the runners down": rebuild one host at a time
+(`make runner-uninstall`, `make build`, `make runner-install`, then
+`make image-prune`), so the pool loses only that host's two slots, and start the next
+host once `make runner-status` shows the last one healthy. Check: links resolve, and
+`make pre-commit` passes.
+
+## Open questions
+
+- **Q1. Which Mac mini?** Answered: (a), 2026-12-07 (the image measured 90 GB on disk, so 512 GB is enough). (a) M6, 32 GB, 512 GB, $1,499 (Recommended): runs two VMs
+  at the repo's default 12 GB with room for the host, and is the cheapest per session
+  without a per-host setting. (b) M6, 24 GB, 512 GB, $1,299, with `VM_MEMORY_GB=10`:
+  saves $200 a mini, at the cost of tighter VMs. (c) M6, 32 GB, 1 TB, $1,799: only if
+  a rollout runs out of disk at 512 GB.
+- **Q2. Which registry for the Mac image?** Answered: none, each Mac builds its own
+  image, 2026-12-08 (Owner).
+- **Q3. How does a Mac VM get its telemetry key?** Answered: (a), 2026-12-08 (Owner):
+  `vm-configure` writes it into each VM at start from the host Keychain, by the same
+  path as the environment secret. (b), baking it into the image, was declined.
