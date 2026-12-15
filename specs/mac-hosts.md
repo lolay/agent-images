@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: running, 2026-12-15 09:08 UTC. PR 1 (#208, the design note) and PR 6 (#207) merge-ready, waiting for the Owner. PR 2 (lolay/infrastructure Terraform, without `mac-telemetry`) building with its driver. m2 to m4 parked on host checks (C7) and the Mac key (C8). Next: the m1 check-in once PR 2 is built. Owner: not needed until that check-in.
+Status: running, 2026-12-15 09:49 UTC. PR 1 (#208) and PR 6 (#207) merge-ready, waiting for the Owner. PR 2 (lolay/infrastructure Terraform, without `mac-telemetry`) building with its driver, unstuck at 09:48 after a permission prompt. m2 to m4 parked on host checks (C7) and the Mac key (C8). Next: the m1 check-in once PR 2 is built. Owner: not needed until that check-in.
 Run branch: `run/mac-hosts`
 Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
@@ -253,6 +253,7 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 5. **The spec's retention and cost were wrong.** Plan: log-based metrics kept 24 months, cost not stated. Reality (m1.s1, with Google's docs): metrics are kept 6 weeks, and the nine per-minute capacity metrics cost about $20 to $35 a month. Did: C6 for the Owner; the Goal and the capacity table's short metric names get fixed in the closing PR once C6 is answered, with the rest of the note's list of differences (one metric per event, a row per type, the helper's path, capacity from `infra/gcp/<type>.env`, `logWriter`).
 6. **Merging PR 2 is the apply.** Plan: "the Owner applies it". Reality: `stacks/lolay/gcp/agents` is a `main` stack in lolay/infrastructure's `stacks.tsv`, so `apply.yml` applies it when PR 2 merges, and that repo's AGENTS.md has an agent never merge there. Did: nothing changes for the run; C10 says so when PR 2 is merge-ready.
 7. **The Mac key conflicts with lolay/infrastructure's rules.** Plan: `mac-telemetry` with a key the Owner makes by hand (m1.s2, m5.s1). Reality: that repo's AGENTS.md rule 3 says "never create a service account key", and `estate/variables.tf:158` lists `iam.disableServiceAccountKeyCreation` among the org's constraints. Did: stopped the line on the Mac key (C8); PR 2 builds without the account (D8); the Mac steps stay parked.
+8. **A child stalls on a permission prompt.** Plan: children run unattended in auto mode. Reality: PR 2's driver sat on a Bash permission prompt (a scratch render that began with `rm -rf` of its own scratch dir) from 09:07 to 09:48 UTC, found by the fallback wake. Did: interrupted it and told it to check the template without that command, and to report `blocked` naming any command that prompts. Later prompts carry that line.
 
 ## Check-in queue
 
