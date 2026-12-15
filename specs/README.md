@@ -16,6 +16,7 @@ four are summaries.
 | [anthropic-cloud.md](anthropic-cloud.md) | Measured 2026-11-06 | `linux` against Anthropic's default cloud environment: hardware, cold start, cost, tools |
 | [claude-releases.md](claude-releases.md) | Research | How often Claude Code ships, and how fresh the images need to be |
 | [secrets.md](secrets.md) | Deferred | Why sessions get no secrets, and the designs to pick from if they need some |
+| [mac-hosts.md](mac-hosts.md) | Approved 2026-12-15, not started | Mac minis as headless run hosts, and opt-in telemetry for a capacity and usage dashboard by type |
 | [cursor.md](cursor.md) | Documented, not implemented | Running Cursor's agent instead of Claude, and where to restart if it comes back |
 
 Reviews of `main` are logged in [reviews/](reviews/README.md). [handoffs/](handoffs/)

@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: draft, 2026-12-08. Next: the Owner's approval; all open questions answered. Owner: needed, approval.
+Status: approved 2026-12-15, not started. Owner: not needed. Run branch `run/mac-hosts` is cut once this spec merges.
 Run branch: `run/mac-hosts`
 Root: none yet
 Handle: dipper
@@ -213,6 +213,7 @@ Modifies:
 
 Recommended: personal-plan-orchestrate, Opus high (rule 2). Two repos and six PRs; m6 (the Mac minis) runs alongside the telemetry chain. 15 steps: 1 `[deep]`, 9 `[exec]`, 5 `[fast]`, no `[xdeep]`. m1.s1 is `[deep]` because every source is an external contract (the orchestrator's metric names, the runner's `/healthz`, the Telemetry API's required attributes and role, `otelHeadersHelper` on a self-hosted runner), and a wrong guess draws a plausible but wrong dashboard or drops data with no error.
 Runner-up: none worth it at this size. One session would carry two repos and six PRs in one context.
+Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
 
 ## PRs
 
