@@ -18,6 +18,7 @@ four are summaries.
 | [claude-releases.md](claude-releases.md) | Research | How often Claude Code ships, and how fresh the images need to be |
 | [secrets.md](secrets.md) | Deferred | Why sessions get no secrets, and the designs to pick from if they need some |
 | [mac-hosts.md](mac-hosts.md) | Approved 2026-12-15, not started | Mac minis as headless run hosts, and opt-in telemetry for a capacity and usage dashboard by type |
+| [telemetry.md](telemetry.md) | Design, 2026-12-15, not built | The telemetry formats and sources: capacity lines, lifecycle events, session OpenTelemetry, token minting, the GCP resources and their cost |
 | [cursor.md](cursor.md) | Documented, not implemented | Running Cursor's agent instead of Claude, and where to restart if it comes back |
 
 Reviews of `main` are logged in [reviews/](reviews/README.md). [handoffs/](handoffs/)
