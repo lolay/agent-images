@@ -13,6 +13,7 @@ name = "agent-3d"
 version = "0"
 source = { virtual = "." }
 dependencies = [
+    { name = "av" },
     { name = "gsplat" },
     { name = "kornia" },
     { name = "laspy", extra = ["lazrs"] },
@@ -21,6 +22,7 @@ dependencies = [
     { name = "open3d" },
     { name = "opencv-python-headless" },
     { name = "pillow" },
+    { name = "pillow-heif" },
     { name = "plyfile" },
     { name = "scipy" },
     { name = "setuptools" },
@@ -31,6 +33,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "av" },
     { name = "gsplat", specifier = "==1.5.3" },
     { name = "kornia" },
     { name = "laspy", extras = ["lazrs"] },
@@ -39,6 +42,7 @@ requires-dist = [
     { name = "open3d" },
     { name = "opencv-python-headless" },
     { name = "pillow" },
+    { name = "pillow-heif" },
     { name = "plyfile" },
     { name = "scipy" },
     { name = "setuptools" },
@@ -72,6 +76,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/9a/8e/82a0fe20a541c03148528be8cac2408564a6c9a0cc7e9171802bc1d26985/attrs-26.1.0.tar.gz", hash = "sha256:d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32", size = 952055, upload-time = "2026-03-19T14:22:25.026Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl", hash = "sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309", size = 67548, upload-time = "2026-03-19T14:22:23.645Z" },
+]
+
+[[package]]
+name = "av"
+version = "19.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/8f/2fde0455ca6da60fbb9a6f0e0d6b90f969ebd017207ffe83f4b5991513aa/av-19.1.0.tar.gz", hash = "sha256:ad3b5d28670c1fe1ea8d4754f723ed9a05748fc882ff1af41455c9c76e6262b8", size = 4253410, upload-time = "2026-12-12T07:07:55.14Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ce/11/93c598ed5b6add25853444c65f0a7a74186d4f919d272ec20f27f28a9af4/av-19.1.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:11b038fd6a842030fb7d2bc9bb43c1fe3fe57009f98fe7c9ac9a5c26e1c4c190", size = 29627860, upload-time = "2026-12-12T07:07:12.579Z" },
+    { url = "https://files.pythonhosted.org/packages/43/24/60cc1bed9a9feae1a4f27bb3465f25fef6f2fc0b0f69fde883febb692b9c/av-19.1.0-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:d3015d48cbd51c52c5b861a8c58209e854a3dd8f619e9635cc7fc61916b63c04", size = 30761739, upload-time = "2026-12-12T07:07:21.31Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/ee/3f103756eb2267ee11d07922a810bfe8e3804670f941524cd81f243f1e86/av-19.1.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:319f41e81f0675dd3bdfe18074e07469fa9a8a85cbdb255a0abd27738f5bc02e", size = 29657610, upload-time = "2026-12-12T07:07:38.262Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/44/a817465e083439f9d0e70f4d6a989112b844c5107387dbf07ceb7419b613/av-19.1.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:bd8847508982111a83213089410682c4bd787c72ad0661a9fb29077d87d7f17e", size = 30791553, upload-time = "2026-12-12T07:07:46.796Z" },
 ]
 
 [[package]]
@@ -854,6 +870,21 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/6c/c9/9e9b48178649730299be0bafbf5f810a5b6977538f5a92d47e4ba5f5d608/pillow-13.0.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:f9bd7d260d986f3553518c5d723544346fa48031f8aef3265d786aeb59845bc0", size = 7224841, upload-time = "2026-10-16T22:16:43.118Z" },
     { url = "https://files.pythonhosted.org/packages/0d/2e/4a57ed216d5bf877387cba4d44c02aa87abe51ad2e06404aa6b597c4da39/pillow-13.0.0-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:6bce6a29c3898191f4c9998e4d4e8f69790caeabde46e54da4bc235ce5bde683", size = 7224281, upload-time = "2026-10-16T22:16:57.738Z" },
     { url = "https://files.pythonhosted.org/packages/bc/33/fb0da992cf084ed1ee6ee05e96b6191e35c351eb707ca2df874feb24ce47/pillow-13.0.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:5bdb38ba220b61b4ec31dd1046dea6b016d3c6850a23f43ed8b58332b2fc668e", size = 7300589, upload-time = "2026-10-16T22:17:01.686Z" },
+]
+
+[[package]]
+name = "pillow-heif"
+version = "1.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pillow" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/46/b8/bef426073bdb089d30e053bcc6b2800d2be756ff2cf93eea34fa68bc92f0/pillow_heif-1.9.0.tar.gz", hash = "sha256:8a13d15106c9dbbd66a65966edee2ee0de3950c18dc3ea42912442cda803ea4c", size = 17430038, upload-time = "2026-11-24T21:39:59.171Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/36/30/a5a02edebec0d3023918a0feb42b2b7f9c0e7be9ca4d8534b97369bc471e/pillow_heif-1.9.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:1ffd5b00570bdd686b9a120b0859b97504065eb2a364f71c292d1a5a6b9705a1", size = 5745130, upload-time = "2026-11-24T21:38:40.988Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/4f/8fdc2a51019503f69728f369f5024b0650e5ee83c9c701280f24eea4f0a6/pillow_heif-1.9.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:7f44978641c37aace820e7f58023335098133051c7a13ec6dbc5118b29724f59", size = 6782891, upload-time = "2026-11-24T21:38:45.596Z" },
+    { url = "https://files.pythonhosted.org/packages/50/8d/e3ff6a0c8895a91ae9832d793d17695d4bc3831b9db1449a469c8290de30/pillow_heif-1.9.0-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:4282dfc74e4152a7d77dc87c6df76f5211dfe68c0ae460412c7ed096513c0825", size = 5753312, upload-time = "2026-11-24T21:38:57.247Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/bb/7a9638db860891e60bf79793435caa1c88f690f892154521eae5adec5d03/pillow_heif-1.9.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:d6e670320f14b75f879c21f0aea6fe8c40992662c4b5390b791a6e2799914b1a", size = 6790656, upload-time = "2026-11-24T21:39:00.985Z" },
 ]
 
 [[package]]

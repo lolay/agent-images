@@ -343,6 +343,8 @@ class ResolveTests(unittest.TestCase):
                 "https://github.com/VirtualGL/virtualgl/releases/tag/3.1.5",
             "redirect https://github.com/colmap/colmap/releases/latest":
                 "https://github.com/colmap/colmap/releases/tag/4.2.1",
+            "redirect https://github.com/harry7557558/spirula-studio/releases/latest":
+                "https://github.com/harry7557558/spirula-studio/releases/tag/v2026.12.15",
             # blender.org's index pages: the newest series, then its newest Linux build.
             "https://download.blender.org/release/":
                 '<a href="Blender5.2/">Blender5.2/</a>\n<a href="Blender5.3/">Blender5.3/</a>\n'
@@ -492,11 +494,13 @@ class ResolveTests(unittest.TestCase):
         cuda = "mirror.gcr.io/nvidia/cuda:13.0.3-devel-ubuntu24.04"
         self.assertIn(f"base - {cuda}@{digest_of(cuda)}", entries)
         self.assertIn("release virtualgl 3.1.5", entries)
+        self.assertIn("release spirula v2026.12.15", entries)
 
     def test_3d_gpu_takes_colmap_and_the_newest_blender(self):
         # Blender's series sort as versions (5.10 after 5.3), not as text.
         entries = self.entries(self.resolve("3d-gpu"))
-        for line in ("release colmap 4.2.1", "release blender 5.10.1", "release virtualgl 3.1.5"):
+        for line in ("release colmap 4.2.1", "release blender 5.10.1", "release virtualgl 3.1.5",
+                     "release spirula v2026.12.15"):
             self.assertIn(line, entries)
         self.assertFalse([line for line in entries if line.startswith(("rust ", "terraform "))])
 

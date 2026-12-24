@@ -14,5 +14,7 @@ gsplat: python3 -c 'import importlib.metadata as m; print(m.version("gsplat"))'
 gsplat sm_89: cuobjdump --list-elf "$(python3 -c 'import gsplat, pathlib; print(next(pathlib.Path(gsplat.__file__).parent.glob("csrc*.so")))')" | grep -m1 -o 'sm_89'
 gsplat sm_120: cuobjdump --list-elf "$(python3 -c 'import gsplat, pathlib; print(next(pathlib.Path(gsplat.__file__).parent.glob("csrc*.so")))')" | grep -m1 -o 'sm_120'
 open3d: python3 -c 'import open3d; print(open3d.__version__)'
+av: python3 -c 'import av; print(av.__version__, "ffmpeg", av.ffmpeg_version_info)'
+pillow-heif: python3 -c 'import pillow_heif; print(pillow_heif.__version__)'
 exiftool: exiftool -ver
 uv: uv --version

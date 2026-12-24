@@ -358,6 +358,8 @@ class PinsTests(Base):
                 "https://github.com/terraform-linters/tflint/releases/tag/v0.66.0",
             "redirect https://github.com/colmap/colmap/releases/latest":
                 "https://github.com/colmap/colmap/releases/tag/4.2.1",
+            "redirect https://github.com/harry7557558/spirula-studio/releases/latest":
+                "https://github.com/harry7557558/spirula-studio/releases/tag/v2026.12.15",
             # blender.org's index pages: the newest series, then its newest Linux build.
             "https://download.blender.org/release/":
                 '<a href="Blender5.3/">Blender5.3/</a>\n<a href="Blender5.10/">Blender5.10/</a>\n',

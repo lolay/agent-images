@@ -1,0 +1,3 @@
+# HEIC and HEIF photos (iPhone captures) for the system python3; requirements.txt
+# is what installs. To move it: uv pip compile (the command in that file's header).
+pillow-heif

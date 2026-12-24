@@ -1,0 +1,7 @@
+# What Spirula Studio's release binary links (specs/image-toolsets.md,
+# "spirula"): Vulkan's loader, GLVND's libOpenGL (its window, linked even when
+# it runs headless) and OpenMP. The gpu toolset lists the first two for its own
+# tools; they're here too so this toolset says what it needs.
+libvulkan1
+libopengl0
+libgomp1

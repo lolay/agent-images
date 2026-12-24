@@ -4,7 +4,8 @@ default (`stable`, `latest`), and the layer's cache key stops following the lock
 (r3.f14).
 
 Nothing here is a list of names. The variables are the ones `lock.sh bake-args`
-prints for the repo's locks; a script reads one if it has `${NAME:-default}`; a
+prints for the repo's locks, and the ones `lock.sh releases <type>` (its third
+column) says a toolset declares, which the locks get at the watch's next run; a script reads one if it has `${NAME:-default}`; a
 Dockerfile stage runs a toolset's install.sh with `install-toolset.sh <name>`, or a
 toolset's own script directly with `bash /tmp/toolsets/<name>/<script>.sh` (a
 builder stage, as 3d-gpu's COLMAP: r4.f1).
@@ -31,7 +32,9 @@ RUNS_SCRIPT = re.compile(r"bash\s+/tmp/toolsets/(\w+)/([\w.-]+\.sh)")
 
 
 def locked_variables():
-    """Every NAME in a `*.args.NAME=value` line that bake-args prints for a type."""
+    """Every NAME in a `*.args.NAME=value` line that bake-args prints for a type,
+    and every release tool's that isn't in a lock yet: a tool lands without its
+    lock line, and its ARG has to be there when the watch adds it."""
     names = set()
     for lock in sorted(CLOUD.glob("*/versions.lock")):
         out = subprocess.run(
@@ -39,7 +42,15 @@ def locked_variables():
             cwd=REPO, capture_output=True, text=True, timeout=60, check=True,
         ).stdout
         names.update(re.findall(r"^\*\.args\.(\w+)=", out, re.M))
-    return names
+    return names | {line.split()[2] for type_ in run_types() for line in release_lines(type_)}
+
+
+def release_lines(type_, repo=REPO):
+    """`lock.sh releases <type>`: `<name> <file> <NAME>_VERSION <source>` lines."""
+    return subprocess.run(
+        ["bash", str(REPO / "scripts/cloud/lock.sh"), "releases", type_],
+        cwd=repo, capture_output=True, text=True, timeout=60, check=True,
+    ).stdout.splitlines()
 
 
 def declaring_scripts(types, repo=REPO):
@@ -48,11 +59,7 @@ def declaring_scripts(types, repo=REPO):
     images/toolsets/<toolset>/<script>.sh."""
     found = set()
     for type_ in types:
-        out = subprocess.run(
-            ["bash", str(REPO / "scripts/cloud/lock.sh"), "releases", type_],
-            cwd=repo, capture_output=True, text=True, timeout=60, check=True,
-        ).stdout
-        for line in out.splitlines():
+        for line in release_lines(type_, repo):
             path = Path(line.split()[1])
             found.add((path.parent.name, path.name))
     return found
@@ -131,9 +138,10 @@ class ToolsetArgsTests(unittest.TestCase):
         variables, declaring, direct = repo_view()
         self.assertEqual(
             {toolset: fed_by(toolset, variables, declaring=declaring, direct=direct)
-             for toolset in ("rust", "terraform", "gpu", "3d")},
+             for toolset in ("rust", "terraform", "gpu", "3d", "spirula")},
             {"rust": {"RUST_TOOLCHAIN"}, "terraform": {"TERRAFORM_VERSION", "TFLINT_VERSION"},
-             "gpu": {"VIRTUALGL_VERSION"}, "3d": {"BLENDER_VERSION"}},
+             "gpu": {"VIRTUALGL_VERSION"}, "3d": {"BLENDER_VERSION"},
+             "spirula": {"SPIRULA_VERSION"}},
         )
         self.assertEqual(fed_by("3d", variables, "build-colmap.sh"), {"COLMAP_VERSION"})
         self.assertIn(("3d", "build-colmap.sh"), direct)

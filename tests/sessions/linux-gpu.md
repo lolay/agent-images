@@ -95,7 +95,16 @@ samples per pixel and scale the time to 256. Record GPU and CPU seconds, rays pe
 second, and the speedup. Pass if the PNG shows the scene (not blank, not noise) and
 the GPU's peak utilization during the render is above 90%.
 
-## 6. Git and report
+## 6. Segmentation
+
+Segment `cuda_render.png` with both SAM models through `spirula sam segment` (weights
+in `/opt/spirula/models`): SAM 2.1 with `--point` on one sphere, SAM 3 with `--text
+"ball"`. Record the seconds for each and save the overlays as `sam2.png` and
+`sam3.png`. Pass if the log's device is the RTX PRO 6000 and each mask covers a
+sphere, not the whole frame. Then write a HEIC with the system `python3`
+(`pillow_heif`) and read it back.
+
+## 7. Git and report
 
 Stop the logger. Commit the results directory (report, `gpu.csv`, PNGs, `spin.mp4`)
 on the session's branch and push; no pull request. Write `report.md` in the format

@@ -2,7 +2,7 @@
 
 You're in a session on the `3d-gpu` runner type: the GPU runner (an RTX PRO 6000,
 Blackwell, compute capability 12.0) plus 3D reconstruction tools: Blender, COLMAP
-built with CUDA, and a Gaussian splatting library. Run a full photogrammetry pipeline
+built with CUDA, a Gaussian splatting library, and Spirula Studio. Run a full photogrammetry pipeline
 on the GPU and score it against ground truth. The scene is synthetic, rendered by you
 in Blender, so the true geometry and camera poses are known and nothing needs
 downloading. If a check fails, record it and carry on. Time every step. Work in
@@ -19,7 +19,7 @@ step marked **GPU** fails if its peak utilization stays under 20%.
 
 The shared facts and GPU facts (see [linux-gpu.md](linux-gpu.md), step 1), plus:
 `blender --version`, COLMAP's version and whether it reports CUDA support
-(`colmap -h`), and the versions of PyTorch and the splatting library (`gsplat`, or
+(`colmap -h`), `spirula --version`, and the versions of PyTorch and the splatting library (`gsplat`, or
 `nerfstudio` if that's what's installed).
 
 Check that the GPU code in each was built for this GPU: run `cuobjdump --list-elf`
@@ -120,6 +120,18 @@ with `--system-site-packages`, which doesn't see `/opt/3d`'s packages. Render on
 view next to its ground-truth image as `splat_vs_gt.png`, and a novel view from a
 camera that wasn't in the capture as `splat_novel.png`. Pass if held-out PSNR is
 above 25 dB.
+
+### Spirula Studio (GPU)
+
+Train the same scene and held-out split with `spirula train` for 7,000 iterations
+(`--disable-viewer 1 --keep-viewer-alive 0`, or it never exits). Report training
+time, peak GPU memory, the number of Gaussians and its held-out PSNR beside gsplat's.
+Pass if its device list names the RTX PRO 6000 and it writes a `.ply`.
+
+Then run its SfM on the renders and report the registered images out of 120. That
+part is a finding, not a failure: an earlier release matched no image pairs on
+another datacenter GPU. Last, segment one render with SAM 3 (`spirula sam segment`,
+`--text "tree"`) and save the overlay as `sam3_trees.png`.
 
 ## 6. Back in Blender (GPU)
 

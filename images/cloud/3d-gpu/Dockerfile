@@ -1,7 +1,8 @@
 # agent-3d-gpu's toolsets (specs/gcp.md, "Runner types"; specs/image-toolsets.md,
 # "3d"): 3D reconstruction on the GPU, on agent-base-gpu (CUDA's devel image):
-# core, native, display, 3d, then gpu last as in linux-gpu. No Go, Rust,
-# Terraform, JDK or Chromium libraries: a session that needs one installs it.
+# core, native, display, 3d, spirula, then gpu last as in linux-gpu. No Go,
+# Rust, Terraform, JDK or Chromium libraries: a session that needs one installs
+# it.
 # base-gpu sets the driver capabilities and the CUDA targets every build here
 # reads (images/cloud/base/Dockerfile, its gpu stage). images/cloud/runner then
 # adds the runner files and Claude Code. Build it with
@@ -32,6 +33,12 @@ ARG BLENDER_VERSION
 RUN --mount=type=bind,source=images/toolsets/install-toolset.sh,target=/tmp/toolsets/install-toolset.sh \
 	--mount=type=bind,source=images/toolsets/3d,target=/tmp/toolsets/3d \
 	bash /tmp/toolsets/install-toolset.sh 3d
+
+# The locked Spirula Studio release (scripts/cloud/lock.sh bake-args).
+ARG SPIRULA_VERSION
+RUN --mount=type=bind,source=images/toolsets/install-toolset.sh,target=/tmp/toolsets/install-toolset.sh \
+	--mount=type=bind,source=images/toolsets/spirula,target=/tmp/toolsets/spirula \
+	bash /tmp/toolsets/install-toolset.sh spirula
 
 # The locked VirtualGL release (scripts/cloud/lock.sh bake-args).
 ARG VIRTUALGL_VERSION
