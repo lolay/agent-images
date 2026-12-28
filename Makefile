@@ -189,6 +189,15 @@ ifeq ($(HOST_OS),Linux)
 else
 	@[ -n "$(MACOS_CODENAME)" ] || { printf 'No Cirrus image codename for macOS %s; add MACOS_CODENAME_%s to the Makefile\n' \
 	  "$(HOST_MACOS_MAJOR)" "$(HOST_MACOS_MAJOR)" >&2; exit 1; }
+	@# A build killed before Packer cleaned up leaves its VM, and the Tart plugin
+	@# ignores -force: tart clone then refuses the name. A running one may be
+	@# another build's, so that stops here.
+	@if vm="$$(tart get $(PKR_VAR_vm_name) --format json 2>/dev/null)"; then \
+	  if grep -Eq '"State" *: *"running"' <<<"$$vm"; then \
+	    printf '%s is running: another build may be using it. If none is, run: make vm-delete VM=%s\n' \
+	      "$(PKR_VAR_vm_name)" "$(PKR_VAR_vm_name)" >&2; exit 1; fi; \
+	  printf 'Deleting %s, left by a build that did not finish\n' "$(PKR_VAR_vm_name)"; \
+	  tart delete $(PKR_VAR_vm_name); fi
 	@# Clone would reuse a cached :latest; pull checks for a newer one first.
 	tart pull $(PKR_VAR_base_image)
 	mkdir -p $(BUILD_DIR)

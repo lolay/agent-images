@@ -109,5 +109,85 @@ class EnsureXcodeTests(unittest.TestCase):
         self.assertIn("tool broke", result.stderr)
 
 
+# tart as make build calls it, over a directory of VMs (each file holds its
+# state). Like the real one, clone refuses a name that's taken, and get, delete
+# and rename refuse one that isn't there.
+TART = r"""
+echo "$*" >>"$FAKE_CALLS"
+vm() { [[ -f "$FAKE_VMS/$1" ]] || { echo "the specified VM \"$1\" does not exist" >&2; exit 2; }; }
+case "$1 $#" in
+"pull 2") ;;
+"clone 3")
+	[[ ! -e "$FAKE_VMS/$3" ]] || { echo "VM \"$3\" already exists, use --overwrite to replace it" >&2; exit 64; }
+	echo stopped >"$FAKE_VMS/$3"
+	;;
+"get 2") vm "$2" ;;
+"get 4")
+	[[ "$3 $4" == "--format json" ]] || exit 64
+	vm "$2"
+	printf '{\n  "State" : "%s"\n}\n' "$(<"$FAKE_VMS/$2")"
+	;;
+"delete 2")
+	vm "$2"
+	mv "$FAKE_VMS/$2" "$FAKE_DELETED/$2"
+	;;
+"rename 3")
+	vm "$2"
+	mv "$FAKE_VMS/$2" "$FAKE_VMS/$3"
+	;;
+*)
+	echo "unexpected: $*" >&2
+	exit 64
+	;;
+esac
+"""
+
+
+class BuildTests(unittest.TestCase):
+    """make build on a Mac, with fake tart and packer. The fake packer only
+    clones: the Tart plugin does no more about a taken name, -force or not."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.vms = self.tmp / "vms"
+        self.vms.mkdir()
+        (self.tmp / "deleted").mkdir()
+        self.calls = self.tmp / "calls"
+        write_executable(self.tmp / "bin/tart", TART)
+        write_executable(self.tmp / "bin/packer",
+                         '[[ "$*" == "build -force images/macos" ]] || exit 64\n'
+                         'tart clone "$PKR_VAR_base_image" "$PKR_VAR_vm_name"\n')
+
+    def build(self):
+        env = base_env(self.tmp, self.tmp / "bin", FAKE_VMS=str(self.vms),
+                       FAKE_DELETED=str(self.tmp / "deleted"), FAKE_CALLS=str(self.calls))
+        return subprocess.run(
+            ["make", "--no-print-directory", "-f", str(REPO / "Makefile"), "build",
+             "HOST_OS=Darwin", "MACOS_CODENAME=golden-gate"],
+            cwd=self.tmp, env=env, capture_output=True, text=True, timeout=60)
+
+    def test_a_first_build_deletes_nothing(self):
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([vm.name for vm in self.vms.iterdir()], ["agent-macos"])
+        self.assertNotIn("delete", self.calls.read_text())
+
+    def test_a_vm_an_unfinished_build_left_is_replaced(self):
+        (self.vms / "agent-macos-next").write_text("stopped\n")
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([vm.name for vm in self.vms.iterdir()], ["agent-macos"])
+
+    def test_a_running_staging_vm_is_left_alone(self):
+        (self.vms / "agent-macos-next").write_text("running\n")
+        result = self.build()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("make vm-delete VM=agent-macos-next", result.stderr)
+        self.assertEqual((self.vms / "agent-macos-next").read_text(), "running\n")
+        self.assertNotIn("pull", self.calls.read_text(), "refused before anything started")
+
+
 if __name__ == "__main__":
     unittest.main()
