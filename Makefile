@@ -108,6 +108,9 @@ CLOUD_SCRIPTS := $(wildcard images/cloud/*.sh images/cloud/base/*.sh images/clou
 # Every Cloud Run type (the BACKEND=run files in infra/gcp) and the orchestrator:
 # what TYPE=all and cloud-ci build, and the pull request check's matrix.
 CLOUD_TARGETS = $(shell scripts/cloud/changed-targets.sh --all | jq -r '.types[].type, "orchestrator"')
+# Not exported: the bare `export` above expands every exported variable for each
+# recipe, so any target would run the script, which needs a newer bash than macOS's.
+unexport CLOUD_TARGETS
 # The workflows that build, check and deploy the cloud images, and the lock
 # watch: what cloud-lint runs actionlint on. actionlint comes through Go's module
 # proxy (checksummed by sum.golang.org), at a version that knows schedules'
