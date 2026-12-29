@@ -180,7 +180,7 @@ target "base-gpu" {
 }
 
 # linux-gpu is linux plus the GPU: linux's own Dockerfile on base-gpu
-# (linux-tools-gpu), then images/cloud/linux-gpu adds the gpu toolset.
+# (linux-tools-gpu), then images/cloud/linux-gpu adds heif, spirula and gpu.
 target "linux-tools-gpu" {
   inherits = ["linux-tools"]
   contexts = {
@@ -215,7 +215,7 @@ target "versions-linux-gpu" {
 }
 
 # 3d-gpu: reconstruction on the GPU, on base-gpu: COLMAP built in its own stage,
-# then native, display, 3d and gpu (images/cloud/3d-gpu).
+# then native, display, 3d, spirula and gpu (images/cloud/3d-gpu).
 target "3d-gpu-tools" {
   context    = "."
   dockerfile = "images/cloud/3d-gpu/Dockerfile"

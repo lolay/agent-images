@@ -65,9 +65,9 @@ Each type is four things, declared in `infra/gcp/<type>.env`:
 | Type | Image | Backend and resources | Scratch disk | Standby |
 | --- | --- | --- | --- | --- |
 | `linux` | `agent-linux` (`agent-base` as is) | Cloud Run job, 4 vCPU, 16 GiB | 10 GiB | 0: a standby holds 4 vCPU and 16 GiB, about $270 a month; 1 later if cold starts hurt |
-| `linux-gpu` | `agent-linux-gpu` (`linux`'s toolsets on CUDA's devel image, then `gpu`) | Cloud Run job, RTX PRO 6000, 20 vCPU, 80 GiB (that GPU's minimum) | 100 GiB | 0: a standby GPU bills the whole time |
+| `linux-gpu` | `agent-linux-gpu` (`linux`'s toolsets on CUDA's devel image, then `heif`, `spirula` and `gpu`) | Cloud Run job, RTX PRO 6000, 20 vCPU, 80 GiB (that GPU's minimum) | 100 GiB | 0: a standby GPU bills the whole time |
 | `gis` | `agent-gis` (toolsets core, native, node, gis: GDAL, PDAL, QGIS from conda-forge) | Cloud Run job, 8 vCPU, 32 GiB (Cloud Run's most memory; gis is bound by memory, not CPU) | 100 GiB | 0: a standby is about $550 a month |
-| `3d-gpu` | `agent-3d-gpu` (toolsets core, native, display, 3d, gpu on CUDA's devel image: COLMAP and gsplat built for the L4 and Blackwell, Blender, PyTorch) | Cloud Run job, RTX PRO 6000, 20 vCPU, 80 GiB | 100 GiB for now: one volume holds at most 100, and `job-spec.sh` mounts one; 200 as two volumes is the aim | 0 |
+| `3d-gpu` | `agent-3d-gpu` (toolsets core, native, display, 3d, spirula, gpu on CUDA's devel image: COLMAP and gsplat built for the L4 and Blackwell, Blender, PyTorch, Spirula Studio) | Cloud Run job, RTX PRO 6000, 20 vCPU, 80 GiB | 100 GiB for now: one volume holds at most 100, and `job-spec.sh` mounts one; 200 as two volumes is the aim | 0 |
 | `android` | Compute Engine image | Compute Engine VM per session with nested virtualization ([below](#compute-engine-vm-per-session-android-and-the-gpu-fallback)); Cloud Run has no KVM | 100 GB boot disk | 0 |
 | `mac` | Not on GCP | agent-images' Macs (Tart), as today: Mac development, iOS included | The VM's disk | Per host |
 
@@ -320,9 +320,11 @@ deploys everything. A manual dispatch takes a list of targets, or `all`.
 Each Cloud Run type has a lock in git, `images/cloud/<type>/versions.lock`: every
 dependency resolved to an exact version. It's the record of what the live image was
 built from, and the check compares upstream against it, so nothing ever reads the
-image. One thing has its own lock: `3d-gpu`'s Python environment, `/opt/3d`, is
-`images/toolsets/3d/uv.lock`, which the watch doesn't move (`uv lock --upgrade` in a
-pull request; image-toolsets.md). `scripts/cloud/lock.sh` is its one reader and writer: `resolve <type>`
+image. Three things are locked elsewhere, and the watch doesn't move them:
+`3d-gpu`'s Python environment, `/opt/3d`, in `images/toolsets/3d/uv.lock` (`uv lock
+--upgrade` in a pull request; image-toolsets.md), `heif`'s two wheels in its
+`requirements.txt`, and the SAM weights by revision and SHA-256 in `spirula`'s
+`install.sh`. `scripts/cloud/lock.sh` is its one reader and writer: `resolve <type>`
 (Linux, with Docker and Homebrew), `bake-args`, `diff`, `summary`, `pins`, `releases`, `path` and `write` (the
 watch's candidate and `make cloud-lock WRITE=1` write a lock only through it). A lock is
 `<kind> <name> <value>` lines, sorted, under a header:
@@ -355,7 +357,7 @@ the URL its list line's `# pinned:` note names (`-` if it names none; the spelli
 | Claude Code | Version | `CLAUDE_VERSION` in `docker-bake.hcl` (`latest`, `stable`, or a version) | `https://downloads.claude.ai/claude-code-releases/<channel>` |
 | Rust toolchain | Version | `RUST_TOOLCHAIN` in `images/toolsets/rust/install.sh` (`stable`, a minor line, or a version) | rustup's channel manifest |
 | Terraform | Version | `TERRAFORM_VERSION` in `images/toolsets/terraform/install.sh` (`latest`, `~> x.y`, `~> x.y.z`, or a version) | HashiCorp's release index: the newest stable release the constraint allows, read as HashiCorp and tenv read it (`~> 1.14` is >= 1.14, < 2.0; `~> 1.14.0` is >= 1.14.0, < 1.15.0, the 1.14 line) |
-| tflint, VirtualGL, COLMAP | Release tag | `TFLINT_VERSION`, `VIRTUALGL_VERSION` in their toolsets' `install.sh`; `COLMAP_VERSION` in `images/toolsets/3d/build-colmap.sh`; each beside its `*_RELEASES`, the GitHub releases URL | The tag GitHub redirects `/releases/latest` to, read by `github_latest` in `images/toolsets/install-toolset.sh`, which a `latest` build reads it with too |
+| tflint, VirtualGL, Spirula Studio, COLMAP | Release tag | `TFLINT_VERSION`, `VIRTUALGL_VERSION`, `SPIRULA_VERSION` in their toolsets' `install.sh`; `COLMAP_VERSION` in `images/toolsets/3d/build-colmap.sh`; each beside its `*_RELEASES`, the GitHub releases URL | The tag GitHub redirects `/releases/latest` to, read by `github_latest` in `images/toolsets/install-toolset.sh`, which a `latest` build reads it with too |
 | Blender | Release version | `BLENDER_VERSION` in `images/toolsets/3d/install.sh`, beside `BLENDER_RELEASES=blender.sh` | The newest `blender-x.y.z-linux-x64.tar.xz` in the newest series on download.blender.org's release index, read by `images/toolsets/3d/blender.sh latest` (below) |
 
 A release tool is declared once, in the toolset script that reads it:
@@ -375,7 +377,7 @@ The build consumes the lock (`scripts/cloud/bake.sh` locally and on pull request
 the deploy's bake from `lock.sh bake-args`): `BASE_IMAGE` at the locked digest,
 `APT::Snapshot` at the locked snapshot for every apt install, `CLAUDE_VERSION`,
 `RUST_TOOLCHAIN`, `TERRAFORM_VERSION`, `TFLINT_VERSION`, `VIRTUALGL_VERSION`,
-`COLMAP_VERSION` and `BLENDER_VERSION` from the lock, each `ARG` declared just before its own layer, and `APT_PINS`
+`SPIRULA_VERSION`, `COLMAP_VERSION` and `BLENDER_VERSION` from the lock, each `ARG` declared just before its own layer, and `APT_PINS`
 for the pins that name a snapshot (below). A type with no lock
 doesn't build.
 
@@ -1776,7 +1778,7 @@ landed; since 2026-12-03 the watch runs weekly ([Watch](#watch-weekly-for-all)).
 | Two GPUs for both types | The quota is 2 RTX PRO 6000 across `linux-gpu` and `3d-gpu` ([gcp-infrastructure.md](gcp-infrastructure.md), "GPU quota"); what a third concurrent session does hasn't been seen |
 | L4 | Denied 2026-11-13; Gary retries. The images already carry `sm_89`, and `check.txt` checks each CUDA binary for it, so an L4 type is an env file |
 | `3d-gpu` scratch | 100 GiB; the spec wants 200. The per-instance quota allows 200, but a volume holds at most 100 and `job-spec.sh` mounts one |
-| Spirula Studio | Vulkan runs on Cloud Run's GPUs, so it can go in `3d-gpu` once its license allows redistributing the binary |
+| Spirula Studio's SfM | Not tried on the RTX PRO 6000; the `3d-gpu` session test runs it and reports ([image-toolsets.md](image-toolsets.md#spirula-splats-and-sam-through-vulkan)) |
 | `android` spawn time | Not measured: the session test starts once the VM is up. Time a queued session to its first prompt, then set `EXPECTED_SPAWN_SECONDS` (240 now) |
 | Session notice on the `android` VMs | The cost and retire-time notice comes from the Cloud Run session hook; the VMs don't run it yet |
 | Outputs and datasets on the `android` VMs | gcsfuse mounts like the Cloud Run types'; left out of m2, since its test doesn't use them |

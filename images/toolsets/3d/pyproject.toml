@@ -19,11 +19,15 @@ dependencies = [
   "setuptools",
   "open3d",
   "opencv-python-headless",
+  # PyAV: its wheel carries a current FFmpeg, whose HEVC decoder reads both views
+  # of a spatial video (MV-HEVC); Ubuntu's ffmpeg 6.1 reads one.
+  "av",
   "kornia",
   "laspy[lazrs]",
   "numpy",
   "scipy",
   "pillow",
+  "pillow-heif",
   "trimesh",
   "plyfile",
 ]
