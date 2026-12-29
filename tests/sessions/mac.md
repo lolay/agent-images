@@ -11,7 +11,7 @@ write outputs to `tests/sessions/results/mac/<UTC timestamp>/` in the repo.
 The shared facts (see [linux.md](linux.md), step 1, with `sw_vers` and
 `sysctl -n machdep.cpu.brand_string hw.memsize` in place of the Linux commands),
 plus: `xcodebuild -version`, `xcrun simctl list runtimes`, available iPhone
-simulators, and `xcodegen`, `swiftlint`, `swiftformat`, `xcbeautify` versions.
+and Apple Watch simulators, and `xcodegen`, `swiftlint`, `swiftformat`, `xcbeautify` versions.
 
 ## 2. Swift package on macOS
 
