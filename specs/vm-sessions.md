@@ -1,0 +1,252 @@
+# Sessions on VMs, with Docker
+
+Status: draft, 2026-12-29. Next: the Owner's review. Owner: needed, approval.
+Run branch: `claude/curlew/plan`
+Root: none yet
+Handle: curlew
+Budget: about $60 for the run (API-equivalent). Spent: none.
+
+## Goal
+
+A session on any Linux runner type can run Docker, with no special steps (Owner,
+2026-12-29). Cloud Run can't do that for the `ubuntu` user, so the Cloud Run types
+(`linux`, `gis`, `linux-gpu`, `3d-gpu`) move to one Compute Engine VM per session, as
+`android` already is. The images don't change shape: each VM runs the type's container
+image, built by the same Dockerfiles, toolsets, locks and smoke tests. The types keep
+working while this lands.
+
+The acceptance test, from an ordinary session:
+
+- Stock `postgres`, PostGIS and MongoDB containers through Testcontainers.
+- An image build whose Dockerfile runs `apt-get install`.
+- `docker compose` with two containers that reach each other by name.
+
+Not planned:
+
+- Azure support. agent-images and Agentbench stay separate (Owner, 2026-12-29): their
+  mounts, identity, access lists and egress differ, and a second cloud means a second
+  hook, reaper, deploy script and test fake to keep.
+- Rebuilding each type natively with Packer. It would consume the lock's build
+  arguments a second time, outside the Dockerfiles.
+- Docker on `mac`: a macOS guest can't nest a hypervisor ([design.md](design.md),
+  "Constraints").
+
+## Shape of the change
+
+```mermaid
+flowchart LR
+  bake[Container image<br/>same Dockerfiles and lock] --> vmimg[VM image<br/>Ubuntu, Docker, boot service,<br/>the container pre-pulled]
+  hook[spawn-runner] -->|creates| vm[Session VM]
+  vmimg --> vm
+  vm -->|docker run| session[Session container]
+  session -->|host socket| docker[The VM's dockerd]
+```
+
+| | Today (Cloud Run) | After |
+| --- | --- | --- |
+| Runs on | A job execution per session | A VM per session, deleted when the runner exits |
+| What runs | `agent-<type>` container | The same container on that VM, host network |
+| Docker | No | The VM's daemon, through its socket |
+| Root | None | `sudo` in the container (already in the image), and root on the VM through Docker |
+| Scratch, buckets | Job volumes | Boot disk or Local SSD, and gcsfuse on the VM, mounted at the same paths |
+| Limits | 8 vCPU and 32 GiB without a GPU, 100 GiB a volume | Any machine type and disk |
+
+**Root on the VM** is what a rootful Docker socket gives. `android` sessions have it
+today. The VM serves one session, its service account has logging and the two buckets,
+and Compute Engine deletes it at `maxRunDuration`, which nothing inside can change.
+
+**One caveat of the socket.** `docker run -v` resolves paths on the VM, so only paths
+mounted at the same place in both work: `/scratch` (the checkouts and `TMPDIR`) and
+`/tmp`. A mount from `$HOME` comes up empty. m1.s3 checks what that breaks; the
+fallback is a privileged session container with its own daemon.
+
+**What gets worse: start time.** `linux` starts in about 55 s on Cloud Run. A VM has
+to boot and read its image from a disk that is still restoring (the `android` emulator
+takes 27 s on a new VM and 6 s warm). Unmeasured; m1 measures it. If it hurts,
+`MIN_IDLE=1` keeps one VM waiting (about $140 a month for `n2-standard-4`, estimated
+from the `n2-standard-8` figure in [gcp.md](gcp.md)). Default stays 0.
+
+**What gets better:** `linux` costs about $0.20 an hour against $0.37, and the size,
+disk and 12-hour GPU limits go.
+
+**GPU types move last**, and stay on Cloud Run until they can:
+
+- Compute Engine's G4 quota is separate from Cloud Run's grant. Request it early;
+  Google has denied a GPU quota on this project once (the L4).
+- G4 isn't offered in `us-central1-a`, `project.env`'s zone, and a type can't override
+  a project key ([gcp.md](gcp.md), "Setup"). The hook, deploy and reaper need a zone
+  per type.
+- G4 boots only from Hyperdisk Balanced, and needs terminate-on-maintenance.
+- The smallest whole card is `g4-standard-48` (48 vCPU, 180 GB). The fractional sizes
+  are a preview in one zone with a different driver, so they're left out.
+
+[PR 214](https://github.com/lolay/agent-images/pull/214) (PyTorch and SAM in the GPU
+images) doesn't conflict: the VM runs whatever the container holds. It makes the GPU
+images much larger, so m3 measures their VM build and start times.
+
+## End state
+
+Known: yes
+Where this goes: every Linux runner type is a VM, with one backend to maintain.
+Reuse goals: Agentbench copies the host image and boot service for its Azure VMs.
+Built for it now (under ~10% extra): the boot service keeps cloud calls (metadata,
+guest attributes) in their own functions.
+Deferred, with trigger: a standby or suspended-VM pool, when start time hurts.
+Fractional G4, when it leaves preview and a half card would do.
+
+## Shape
+
+Creates:
+- `images/cloud/host/` (Packer template, provision script, boot service): the VM that
+  runs a type's container. `images/android/gce` installs tools natively and stays.
+- `images/toolsets/docker/`: the Docker CLI, Compose and buildx, their checks.
+- `infra/gcp/linux-vm.env`: the canary type, deleted in m2.
+- `tests/unit/test_host_boot.py`: the boot service against the fake metadata server.
+
+Modifies:
+- `hooks/gcp/spawn-runner`, `hooks/gcp/lib.sh`
+- `scripts/cloud/deploy.sh`, `scripts/cloud/changed-targets.sh`,
+  `scripts/cloud/job-spec.sh` (removed in m4)
+- `images/cloud/base/Dockerfile`, `images/cloud/entrypoint.sh`,
+  `images/cloud/docker-bake.hcl`, `images/cloud/orchestrator/supervisor.sh`
+- `images/android/toolsets.txt`
+- `infra/gcp/linux.env`, `gis.env`, `linux-gpu.env`, `3d-gpu.env`
+- `.github/workflows/cloud-deploy.yml`, `.github/workflows/cloud-build.yml`
+- `tests/unit/` (hook, deploy, supervisor, fake_gcp, bake), `tests/sessions/`
+- `AGENTS.md`, `README.md`, `Makefile.md`, `specs/README.md`, `specs/gcp.md`,
+  `specs/image-toolsets.md`
+
+## Execution
+
+Recommended: personal-plan-orchestrate, Opus high. Five PRs, each merge deploys, and
+m1's results decide the later milestones (rule 2). No `[xdeep]`.
+Runner-up: this session, if the plan shrinks to m1 alone.
+
+## PRs
+
+| # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
+|---|---|---|---|---|---|---|---|
+| 1 | - | `claude/curlew/pr1` | `main` | m1.s1-s2 | `[study]` `[security]` | - | |
+| 2 | - | `claude/curlew/pr2` | `claude/curlew/pr1` | m1.s3 | `[check]` | - | |
+| 3 | - | `claude/curlew/pr3` | `main` | m2.s1-s2 | `[check]` | - | |
+| 4 | - | `claude/curlew/pr4` | `main` | m3.s1-s2 | `[study]` | - | |
+| 5 | - | `claude/curlew/pr5` | `main` | m4.s1 | `[check]` | - | |
+
+## Done when
+
+Run on each PR's final head before it is merge-ready; the PR description says what it
+showed. A live deploy happens only on merge, so the session tests are steps.
+
+- PR 1: `make pre-commit MODE=android` passes, `packer validate` accepts the host
+  template, and each new guard test goes red with its guard removed.
+- PR 2: `make cloud-smoke` for `linux` passes with the `docker` toolset's checks, the
+  live ones skipped and named.
+- PR 3: `make cloud-test` passes with `linux` and `gis` as VM types and no
+  `linux-vm.env`.
+- PR 4: `make cloud-test` passes with a per-type zone, and a test fails if the reaper
+  looks only in `project.env`'s zone.
+- PR 5: `git grep -n 'BACKEND=run\|job-spec'` returns nothing outside `specs/`.
+
+## Decision log
+
+None yet.
+
+## Deviations
+
+None yet.
+
+## Check-in queue
+
+None yet.
+
+## Steps
+
+Bars: dogfoodable after m1, done after m4.
+
+### ⬜ m1 - A `linux` session on a VM runs Docker
+
+Beside today's `linux`, as a second environment, so daily work is untouched.
+
+#### ⬜ s1 - [deep] The host image and its boot service
+
+`images/cloud/host/`: Ubuntu 24.04, Docker Engine, `mirror.gcr.io` as the daemon's
+registry mirror (a shared NAT address hits Docker Hub's anonymous limit), and the
+type's container pre-pulled by digest. A boot service, from
+`agent-gce-order.sh`, reads the work order and settings from metadata, then runs the
+container with host networking, `/scratch` and `/tmp` at the same paths, the Docker
+socket and its group, a large `/dev/shm`, and
+`TESTCONTAINERS_HOST_OVERRIDE=localhost`. It powers the VM off when the container
+exits or on any failure. A smoke mode runs `agent-cloud-entrypoint smoke` in the
+container and reports through guest attributes.
+Checkpoint: the boot contract (metadata keys, mounts, container flags).
+Checks: `tests/unit/test_host_boot.py`; `packer validate`.
+
+#### ⬜ s2 - [exec] Hook, deploy and reaper
+
+A compute type that runs a container: `spawn-runner` creates it, `deploy.sh` builds
+its VM image after the container image, smokes and promotes it, and the supervisor
+reaps it. Nested virtualization becomes a per-type setting. `infra/gcp/linux-vm.env`
+reuses `linux`'s container.
+Checks: `test_spawn_runner`, `test_deploy`, `test_supervisor`, with `fake_gcp.py`
+rejecting what Compute Engine would.
+
+#### ⬜ s3 - [exec] Docker in the images, and the acceptance test
+
+`images/toolsets/docker` (CLI, Compose, buildx) in `agent-base`. Its smoke, live on a
+VM only, runs the three checks in Goal with plain `docker`; `tests/sessions/linux.md`
+adds the Testcontainers run. The session `CLAUDE.md` states what's true: Docker works
+on a VM type, not on a Cloud Run one, and which paths can be mounted.
+
+#### ⬜ s4 - Owner: the canary environment
+
+Create "Agent: Linux VM" in claude.ai and `claude-env-linux-vm` in Secret Manager.
+In `lolay/infrastructure`, give the image build VM read access to Artifact Registry.
+Request Compute Engine G4 quota.
+
+#### ⬜ s5 - [exec] Session test and timings
+
+Run `tests/sessions/linux.md` on the canary. Record start time, the first
+`docker run`, and any path that failed to mount, in [gcp.md](gcp.md). A failed
+acceptance check or a start over 3 minutes goes to the Owner before m2.
+
+### ⬜ m2 - `linux`, `gis` and `android` run Docker
+
+#### ⬜ s1 - [exec] Switch `linux` and `gis`
+
+Set their env files to the VM backend, mount the outputs and datasets buckets with
+gcsfuse, delete `linux-vm`, and update the specs and `AGENTS.md` ("No Docker in a
+session"). Cloud Run jobs stay deployed until m4, so reverting an env file is the
+rollback.
+Checks: `tests/sessions/linux.md` and `gis.md` after the merge.
+
+#### ⬜ s2 - [exec] Docker on `android`
+
+Add the toolset to its image. It's already a VM with `sudo`.
+Checks: the three acceptance checks in `tests/sessions/android.md`.
+
+### ⬜ m3 - The GPU types run Docker, with the GPU
+
+#### ⬜ s1 - [deep] G4 host image and per-type zone
+
+The NVIDIA driver and Container Toolkit on the host, `--gpus all` on the session
+container, Hyperdisk boot, Local SSD scratch, and a zone per type. CUDA, EGL and
+Vulkan smoke tests pass inside the session container, and `docker run --gpus all`
+works from it.
+
+#### ⬜ s2 - [exec] Switch `linux-gpu` and `3d-gpu`
+
+Needs the G4 quota.
+Checks: `tests/sessions/linux-gpu.md` and `3d-gpu.md`.
+
+### ⬜ m4 - One backend
+
+#### ⬜ s1 - [exec] Remove the Cloud Run backend
+
+Delete the job paths in the hook, deploy, supervisor and specs, and the Cloud Run
+jobs (the deploy's prune).
+
+## Open questions
+
+- **Q1. Delete the Cloud Run backend once every type runs on VMs?** (a) Yes, as m4
+  (Recommended): one hook path, one deploy path, and Docker everywhere. (b) Keep
+  `linux` on Cloud Run for its faster start, with no Docker there.
