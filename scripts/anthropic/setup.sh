@@ -74,7 +74,7 @@ chmod 440 /etc/sudoers.d/agent-images
 
 # A copy the user can read, wherever the checkout is.
 work="$(mktemp -d)"
-cp -r "$here/images/toolsets" "$work/"
+cp -R "$here/images/toolsets" "$work/"
 chmod -R a+rX "$work"
 
 # sudo drops the environment; the agent proxy needs these. Not its CA

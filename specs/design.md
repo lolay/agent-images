@@ -80,6 +80,8 @@ CI's Packer must meet it.
 | One runner, one simulator per VM | Keeps sizing predictable: ~12 GB per VM |
 | The base image tracks the latest, like the Claude CLI | Newest Xcode image for the host's macOS, pulled every build; breakage is fixed as it comes rather than avoided by pinning |
 | Ephemeral VMs: one session per clone | A session can `brew install` or decrypt secrets without affecting the next, like a GitHub Actions runner |
+| The image guarantees the iOS and watchOS SDKs and simulator runtimes | The SDKs ship inside Xcode, but a runtime is a separate download that a base image may lack, so `ensure-xcode.sh` downloads a missing one and fails the build if it can't. A missing iPhone or Apple Watch device is created at build and at runner start, and a failure there only warns. The platform list is in `agent-ensure-simulator.sh`, which `ensure-xcode.sh` reads. The base image's tvOS and visionOS come along unchecked |
+| The iPhone and Apple Watch simulators aren't paired | `xcodebuild` tests a watch app on an unpaired watch, even one with an iOS companion; only a test of the two apps talking to each other needs `simctl pair` |
 | One image; runner chosen at configure time | The Xcode image is ~150 GB; variants would differ by almost nothing |
 | Secrets in the host Keychain, pushed over `tart exec` stdin | Never in the repo, the image, or a process list |
 | Sessions push their work before an early end | `--push-outcome-on-release` plus a Stop hook in the image's `~/.claude` that asks Claude to commit and push; a fresh VM per session otherwise loses unpushed work |
@@ -142,8 +144,8 @@ In the guest:
    `~/.zprofile` (`brew shellenv`, then `~/bin`). It reads `~/.config/agent-runner/runner.env`. If it's
    missing, it exits and launchd waits for the file (`KeepAlive` / `PathState`).
 3. It execs `~/bin/agent-runner-<AGENT>`, which runs `brew upgrade --cask` for its
-   own CLI (`claude-code@latest`), makes sure the user has an iPhone simulator
-   (`agent-ensure-simulator`; devices are per user, and this is the first moment the
+   own CLI (`claude-code@latest`), makes sure the user has an iPhone and an Apple Watch
+   simulator (`agent-ensure-simulator`; devices are per user, and this is the first moment the
    GUI session exists), and then starts the runner.
 4. The runner exits (Claude exits after every session by default). With
    `EPHEMERAL=true`, `agent-runner` then runs `sudo -n /sbin/shutdown -h now` (the
@@ -207,7 +209,8 @@ built yet.
 Verified on the first builds and boots (2026-09-29, Xcode 27.0 base image): `brew
 bundle` including casks; automatic login, which also decides who `tart exec` runs as
 (so the guest user is the base image's `admin`); `ensure-xcode.sh` end to end
-(`automationmodetool` prints a root password prompt but succeeds); `simctl` at build
+(it set Automation Mode itself then; since macOS 27.3 `automationmodetool` refuses root
+and needs the GUI session, so it checks that the base image set it); `simctl` at build
 time (5 iPhone simulators); the runner starting with every flag, including bare
 `--remove-session-state`, and asking for a stop budget of 110 s (the plist gives 120 s).
 
@@ -226,10 +229,17 @@ checks Tart's VM directory instead.
 Verified on a second host (hangar): `make runner-install` runs the orchestrator as a
 LaunchAgent, and its `spawn-runner` hook submits runner VM jobs from there.
 
+Verified in clones of the 27.2 base image (2026-12-28): it already has the watchOS SDKs,
+a runtime and five watch simulators, and `ensure-xcode.sh` changes nothing; with the
+runtime deleted, it downloads watchOS (82 s); with no watch device,
+`agent-ensure-simulator` creates one, and on it, unpaired, a watch app with an iOS
+companion builds and passes a unit and a UI test.
+
 Still to check:
 
 | Item | Why |
 | --- | --- |
+| The 27.3 base image's simulator runtimes, and a `make build` on it | The watchOS check above ran on 27.2, over `tart exec` rather than Packer's SSH; a 27.3 build logged "no iOS simulator runtime", which may have been a false miss |
 | macOS UI tests run without prompts (automation mode, `_developer`) | Checked at build: automation mode needs no authentication, the user is in `_developer`, developer mode is on; a real UI test hasn't run yet |
 | The watchdog acts on a real broken relay (`WATCHDOG_ACTION=terminate`) and the session resumes on the standby | Detection and the `pkill` pattern are verified; a real #96856 failure hasn't happened yet |
 | The Stop hook's nudge actually gets Claude to push before a turn ends | The hook reaches sessions; its effect on a session with unpushed work is untested |

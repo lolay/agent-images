@@ -54,7 +54,7 @@ fi
 # Held, so a refresh never restarts LXD under running sessions; make build
 # refreshes it.
 sudo snap refresh --hold lxd >/dev/null
-if ! id -nG "$user" | tr ' ' '\n' | grep -qx lxd; then
+if ! user_groups="$(id -nG "$user")" || [[ " $user_groups " != *" lxd "* ]]; then
 	sudo usermod -aG lxd "$user"
 	needs_relogin=true
 fi

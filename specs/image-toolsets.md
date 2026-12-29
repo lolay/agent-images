@@ -147,7 +147,7 @@ newest stable at build time.
 | 3D: Blender, COLMAP, PyTorch, gsplat, Open3D | no | no | no | no | no | yes |
 | Spirula Studio, SAM 2.1 and SAM 3 with weights | no | no | no | no | yes | yes |
 | HEIC photos in Python (pillow-heif) | no | no | no | no | yes | yes (`/opt/3d`) |
-| Xcode, swiftformat, swiftlint, xcbeautify, xcodegen, asc | no | no | no | yes | no | no |
+| Xcode with iOS and watchOS simulators, swiftformat, swiftlint, xcbeautify, xcodegen, asc | no | no | no | yes | no | no |
 
 A type without something can still get it: on `android` and `mac` with sudo or
 Homebrew, and on the Cloud Run types with Homebrew, uv, rustup or pixi in user space,

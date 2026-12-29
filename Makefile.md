@@ -75,7 +75,7 @@ Linux hosts only, from `.env` (see `.env.linux.example`):
 | `help` | List targets (default goal) |
 | `init` | Creates `.env` from `.env.example` (Linux: `.env.linux.example`); runs `packer init` when Packer is installed |
 | `doctor` | `triage` against `triage.yaml` for `MODE` (`run` or `build`). Read-only |
-| `build` | `tart pull` the base image, `packer build` into `agent-macos-next`, then swap it into `agent-macos` so runner VMs never clone a half-built image |
+| `build` | `tart pull` the base image, `packer build` into `agent-macos-next`, then swap it into `agent-macos` so runner VMs never clone a half-built image. Deletes an `agent-macos-next` an unfinished build left, and stops if that VM is running |
 | `lint` | `packer fmt -check`, `shellcheck`, `shfmt -d`, `plutil -lint` |
 | `format` | `packer fmt`, `shfmt -w` |
 | `test` | `packer validate` |
@@ -131,7 +131,7 @@ context), which keeps a second one from starting. LaunchAgent logs:
 | `vm-stop` / `vm-delete` | `tart stop`; `tart delete` after stopping |
 | `vm-status` | `scripts/vm-status.sh`: runner, process, Claude `/healthz`, last log lines |
 | `vm-logs` | Tails a running guest's `~/Library/Logs/agent-runner.out` and `.err` |
-| `vm-versions` | macOS, Xcode and its developer dir, iOS simulator runtimes, the guest user's iPhone simulators, and Claude Code in the guest |
+| `vm-versions` | macOS, Xcode and its developer dir, every available simulator runtime, the guest user's iPhone and Apple Watch simulator counts, and Claude Code in the guest |
 | `vm-list` | `tart list` |
 | `secret-set` | `scripts/secret-set.sh`: stores service `agent-images.<NAME>`, account `<VM>` or `default` (the host runner reads `host-<context>` or `host`). Prompts (hidden) or reads a pipe (`pbpaste \| make secret-set NAME=…`); sends the value to `security -i` over stdin (the `-w` prompt truncates at 128 characters) and checks it round-trips |
 

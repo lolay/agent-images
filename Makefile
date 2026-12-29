@@ -108,6 +108,9 @@ CLOUD_SCRIPTS := $(wildcard images/cloud/*.sh images/cloud/base/*.sh images/clou
 # Every Cloud Run type (the BACKEND=run files in infra/gcp) and the orchestrator:
 # what TYPE=all and cloud-ci build, and the pull request check's matrix.
 CLOUD_TARGETS = $(shell scripts/cloud/changed-targets.sh --all | jq -r '.types[].type, "orchestrator"')
+# Not exported: the bare `export` above expands every exported variable for each
+# recipe, so any target would run the script, which needs a newer bash than macOS's.
+unexport CLOUD_TARGETS
 # The workflows that build, check and deploy the cloud images, and the lock
 # watch: what cloud-lint runs actionlint on. actionlint comes through Go's module
 # proxy (checksummed by sum.golang.org), at a version that knows schedules'
@@ -186,6 +189,15 @@ ifeq ($(HOST_OS),Linux)
 else
 	@[ -n "$(MACOS_CODENAME)" ] || { printf 'No Cirrus image codename for macOS %s; add MACOS_CODENAME_%s to the Makefile\n' \
 	  "$(HOST_MACOS_MAJOR)" "$(HOST_MACOS_MAJOR)" >&2; exit 1; }
+	@# A build killed before Packer cleaned up leaves its VM, and the Tart plugin
+	@# ignores -force: tart clone then refuses the name. A running one may be
+	@# another build's, so that stops here.
+	@if vm="$$(tart get $(PKR_VAR_vm_name) --format json 2>/dev/null)"; then \
+	  if grep -Eq '"State" *: *"running"' <<<"$$vm"; then \
+	    printf '%s is running: another build may be using it. If none is, run: make vm-delete VM=%s\n' \
+	      "$(PKR_VAR_vm_name)" "$(PKR_VAR_vm_name)" >&2; exit 1; fi; \
+	  printf 'Deleting %s, left by a build that did not finish\n' "$(PKR_VAR_vm_name)"; \
+	  tart delete $(PKR_VAR_vm_name); fi
 	@# Clone would reuse a cached :latest; pull checks for a newer one first.
 	tart pull $(PKR_VAR_base_image)
 	mkdir -p $(BUILD_DIR)
@@ -311,15 +323,16 @@ vm-logs: ## Tail a running VM's runner stdout and stderr: VM=runner-1 [LOG_LINES
 	tart exec $(VM) tail -n $(LOG_LINES) /Users/$(GUEST_USER)/Library/Logs/agent-runner.out \
 	  /Users/$(GUEST_USER)/Library/Logs/agent-runner.err
 
-vm-versions: ## Report macOS, Xcode, iOS runtimes, simulators, and Claude Code in a VM: VM=runner-1
+vm-versions: ## Report macOS, Xcode, simulator runtimes, simulators, and Claude Code in a VM: VM=runner-1
 	$(require_macos)
 	$(require_vm)
 	@tart exec $(VM) sw_vers -productVersion | sed 's/^/  macOS   /'
 	@tart exec $(VM) xcodebuild -version | head -n 1 | sed 's/^/  /'
 	@tart exec $(VM) /bin/zsh -lc 'claude --version' | sed 's/^/  claude  /'
 	@tart exec $(VM) xcode-select -p | sed 's/^/  developer dir  /'
-	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list runtimes available' | sed -n 's/^\(iOS [^ ]*\).*/  runtime  \1/p'
+	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list runtimes available' | sed -n 's/^\([A-Za-z]*OS [^ ]*\).*/  runtime  \1/p'
 	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list devices available | grep -c iPhone || true' | sed 's/^/  iPhone simulators  /'
+	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list devices available | grep -c "Apple Watch" || true' | sed 's/^/  Apple Watch simulators  /'
 
 vm-list: ## List local VMs and images
 	$(require_macos)

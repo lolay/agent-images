@@ -95,7 +95,7 @@ log "claude $(claude --version)"
 # macOS: simulator devices are per user, and this is the first point the guest
 # user's GUI session exists.
 if command -v agent-ensure-simulator >/dev/null 2>&1; then
-	agent-ensure-simulator || warn "no iPhone simulator; iOS simulator builds and UI tests will fail"
+	agent-ensure-simulator || warn "an iPhone or Apple Watch simulator is missing (see above); its builds and UI tests will fail"
 fi
 # Linux: boot the Android emulator in the background, so it's up by the time a
 # session needs it (sessions run `agent-emulator wait` first).
