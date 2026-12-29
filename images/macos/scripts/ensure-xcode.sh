@@ -35,7 +35,7 @@ log "accepting the license and running first launch"
 sudo xcodebuild -license accept
 sudo xcodebuild -runFirstLaunch
 
-if ! xcrun simctl list runtimes available | grep -q '^iOS '; then
+if ! runtimes="$(xcrun simctl list runtimes available)" || ! grep -q '^iOS ' <<<"$runtimes"; then
 	log "no iOS simulator runtime; downloading it"
 	xcodebuild -downloadPlatform iOS
 fi
