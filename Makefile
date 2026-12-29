@@ -323,15 +323,16 @@ vm-logs: ## Tail a running VM's runner stdout and stderr: VM=runner-1 [LOG_LINES
 	tart exec $(VM) tail -n $(LOG_LINES) /Users/$(GUEST_USER)/Library/Logs/agent-runner.out \
 	  /Users/$(GUEST_USER)/Library/Logs/agent-runner.err
 
-vm-versions: ## Report macOS, Xcode, iOS runtimes, simulators, and Claude Code in a VM: VM=runner-1
+vm-versions: ## Report macOS, Xcode, simulator runtimes, simulators, and Claude Code in a VM: VM=runner-1
 	$(require_macos)
 	$(require_vm)
 	@tart exec $(VM) sw_vers -productVersion | sed 's/^/  macOS   /'
 	@tart exec $(VM) xcodebuild -version | head -n 1 | sed 's/^/  /'
 	@tart exec $(VM) /bin/zsh -lc 'claude --version' | sed 's/^/  claude  /'
 	@tart exec $(VM) xcode-select -p | sed 's/^/  developer dir  /'
-	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list runtimes available' | sed -n 's/^\(iOS [^ ]*\).*/  runtime  \1/p'
+	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list runtimes available' | sed -n 's/^\([A-Za-z]*OS [^ ]*\).*/  runtime  \1/p'
 	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list devices available | grep -c iPhone || true' | sed 's/^/  iPhone simulators  /'
+	@tart exec $(VM) /bin/zsh -lc 'xcrun simctl list devices available | grep -c "Apple Watch" || true' | sed 's/^/  Apple Watch simulators  /'
 
 vm-list: ## List local VMs and images
 	$(require_macos)

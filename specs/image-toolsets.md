@@ -143,7 +143,7 @@ newest stable at build time.
 | GIS: QGIS, GDAL, PDAL, rasterio, geopandas, DuckDB spatial, STAC | no | yes | no | no | no | no |
 | CUDA toolkit | no | no | no | no | base | base |
 | 3D: Blender, COLMAP, PyTorch, gsplat, Open3D | no | no | no | no | no | yes |
-| Xcode, swiftformat, swiftlint, xcbeautify, xcodegen, asc | no | no | no | yes | no | no |
+| Xcode with iOS and watchOS simulators, swiftformat, swiftlint, xcbeautify, xcodegen, asc | no | no | no | yes | no | no |
 
 A type without something can still get it: on `android` and `mac` with sudo or
 Homebrew, and on the Cloud Run types with Homebrew, uv, rustup or pixi in user space,
