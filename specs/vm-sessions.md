@@ -4,7 +4,7 @@ Status: draft, 2026-12-29. Next: the Owner's review. Owner: needed, approval.
 Run branch: `claude/curlew/plan`
 Root: none yet
 Handle: curlew
-Budget: about $60 for the run (API-equivalent). Spent: none.
+Budget: about $65 for the run (API-equivalent). Spent: none.
 
 ## Goal
 
@@ -28,8 +28,10 @@ Not planned:
   egress.
 - Rebuilding each type natively with Packer. It would consume the lock's build
   arguments a second time, outside the Dockerfiles.
-- Docker on `mac`: a macOS guest can't nest a hypervisor ([design.md](design.md),
-  "Constraints").
+- Docker in a `mac` VM session: a macOS guest can't nest a hypervisor
+  ([design.md](design.md), "Constraints"). As with Apple Intelligence, a session that
+  needs Docker uses the host runner, with whatever Docker is installed on that Mac
+  (Owner, 2026-12-29).
 
 ## Shape of the change
 
@@ -84,21 +86,39 @@ disk and 12-hour GPU limits go.
 images) doesn't conflict: the VM runs whatever the container holds. It makes the GPU
 images much larger, so m3 measures their VM build and start times.
 
-## A shared base image
+## One tree of images
 
-The session and a project's Dockerfiles start from the same layers (Owner,
-2026-12-29). Each type already builds them: the `<type>-tools` stage is the toolsets
-without Claude Code or the runner, and the session image adds those on top. The deploy
-also pushes `agent-base`, `agent-base-gpu` and each `<type>-tools` to Artifact Registry,
-with a commit tag and `latest`, and the VM image pre-pulls them beside the session
-image. The layers are shared, so this costs almost no disk, and `FROM` one of them in a
-session needs no download. Spirula is one of the packages in `3d-gpu`'s layer.
+The images stack, so each adds only its own tools (Owner, 2026-12-29). Every Dockerfile
+is written once and built on the base it needs, as `linux-gpu` already builds `linux`'s
+on CUDA.
+
+```
+agent-base       (Ubuntu)
+└── linux
+    └── gis                  + GDAL, PDAL, QGIS
+
+agent-base-gpu   (CUDA)      the same Dockerfiles, built again
+└── linux
+    ├── linux-gpu            + PyTorch, SAM, gpu
+    └── gis
+        └── 3d-gpu           + 3d, Spirula, gpu
+```
+
+`android` (a native VM image) and `mac` stay outside it. Today `gis` and `3d-gpu` each
+start from the bare base, so `gis` gains `linux`'s languages and `3d-gpu` gains those
+and GIS. Both grow.
+
+The session and a project's Dockerfiles share these layers. Each node's `-tools` stage
+is the toolsets without Claude Code or the runner, and the session image adds those on
+top. The deploy also pushes both bases and each `-tools` to Artifact Registry, with a
+commit tag and `latest`, and the VM image pre-pulls the ones under its type, so `FROM`
+one of them in a session needs no download.
 
 | Tradeoff | What it means | Answer |
 | --- | --- | --- |
-| Size | An app image built on a tools layer carries all of it | Build from the lowest layer that has what's needed |
-| Coupling | A CUDA, GDAL or Spirula update reaches everything built from `latest` | Pin the commit tag, upgrade on purpose |
-| Freshness | A VM has the tags its image was built with | The VM image rebuilds with each deploy |
+| Size | An image built on a node carries everything above it | Build from the lowest node that has what's needed |
+| Coupling | A CUDA, GDAL or Spirula update reaches everything below it. Wanted (Owner) | Pin the commit tag. When an upgrade can't go to everyone at once, add it as a variant type |
+| Updates | Stale layers | The weekly lock watch moves them; m3.s3 adds the Python environments it skips |
 | Access | The registry is private: a tag that isn't preloaded, a laptop or CI needs read access | Grant it when the first one asks |
 
 ## End state
@@ -109,11 +129,6 @@ Reuse goals: none.
 Built for it now (under ~10% extra): none.
 Deferred, with trigger: a standby or suspended-VM pool, when start time hurts.
 Fractional G4, when it leaves preview and a half card would do.
-Docker for `mac` sessions (fake runtimes), when the Owner names the app that needs it.
-An option, not committed work: a macOS guest can't run it (Tart's nested virtualization
-is for Linux guests only), so either a Linux VM beside it on the same Mini, with the
-session's Docker client pointed at it and Tart's network isolation loosened for that,
-or Docker on the Mini itself for the host runner.
 
 ## Shape
 
@@ -130,6 +145,9 @@ Modifies:
   `scripts/cloud/job-spec.sh` (removed in m4)
 - `images/cloud/base/Dockerfile`, `images/cloud/entrypoint.sh`,
   `images/cloud/docker-bake.hcl`, `images/cloud/orchestrator/supervisor.sh`
+- `images/cloud/gis/Dockerfile`, `images/cloud/3d-gpu/Dockerfile`
+- `scripts/cloud/lock-watch.sh`, `.github/workflows/lock-watch.yml`
+- `runbooks/host-runner.md`, `runbooks/README.md`, `specs/design.md`
 - `images/android/toolsets.txt`
 - `infra/gcp/linux.env`, `gis.env`, `linux-gpu.env`, `3d-gpu.env`
 - `.github/workflows/cloud-deploy.yml`, `.github/workflows/cloud-build.yml`
@@ -139,7 +157,7 @@ Modifies:
 
 ## Execution
 
-Recommended: personal-plan-orchestrate, Opus high. Five PRs, each merge deploys, and
+Recommended: personal-plan-orchestrate, Opus high. Six PRs, each merge deploys, and
 m1's results decide the later milestones (rule 2). No `[xdeep]`.
 Runner-up: this session, if the plan shrinks to m1 alone.
 
@@ -149,9 +167,10 @@ Runner-up: this session, if the plan shrinks to m1 alone.
 |---|---|---|---|---|---|---|---|
 | 1 | - | `claude/curlew/pr1` | `main` | m1.s1-s2 | `[study]` `[security]` | - | |
 | 2 | - | `claude/curlew/pr2` | `claude/curlew/pr1` | m1.s3 | `[check]` | - | |
-| 3 | - | `claude/curlew/pr3` | `main` | m2.s1-s2 | `[check]` | - | |
-| 4 | - | `claude/curlew/pr4` | `main` | m3.s1-s2 | `[study]` | - | |
-| 5 | - | `claude/curlew/pr5` | `main` | m4.s1 | `[check]` | - | |
+| 3 | - | `claude/curlew/pr3` | `main` | m2.s1-s2, s4 | `[check]` | - | |
+| 4 | - | `claude/curlew/pr4` | `main` | m2.s3 | `[check]` | - | |
+| 5 | - | `claude/curlew/pr5` | `main` | m3.s1-s3 | `[study]` | - | |
+| 6 | - | `claude/curlew/pr6` | `main` | m4.s1 | `[check]` | - | |
 
 ## Done when
 
@@ -164,9 +183,11 @@ showed. A live deploy happens only on merge, so the session tests are steps.
   live ones skipped and named.
 - PR 3: `make cloud-test` passes with `linux` and `gis` as VM types and no
   `linux-vm.env`.
-- PR 4: `make cloud-test` passes with a per-type zone, and a test fails if the reaper
+- PR 4: `make cloud-smoke` passes for `gis` built on `linux`, and `test_bake` sees the
+  new parents.
+- PR 5: `make cloud-test` passes with a per-type zone, and a test fails if the reaper
   looks only in `project.env`'s zone.
-- PR 5: `git grep -n 'BACKEND=run\|job-spec'` returns nothing outside `specs/`.
+- PR 6: `git grep -n 'BACKEND=run\|job-spec'` returns nothing outside `specs/`.
 
 ## Decision log
 
@@ -197,7 +218,7 @@ type's container pre-pulled by digest. A boot service, from
 container with host networking, `/scratch` and `/tmp` at the same paths, the Docker
 socket and its group, a large `/dev/shm`, and
 `TESTCONTAINERS_HOST_OVERRIDE=localhost`. It powers the VM off when the container
-exits or on any failure. The base and tools tags from "A shared base image" are
+exits or on any failure. The base and `-tools` tags from "One tree of images" are
 pre-pulled too. A smoke mode runs `agent-cloud-entrypoint smoke` in the
 container and reports through guest attributes.
 Checkpoint: the boot contract (metadata keys, mounts, container flags).
@@ -247,6 +268,19 @@ Checks: `tests/sessions/linux.md` and `gis.md` after the merge.
 Add the toolset to its image. It's already a VM with `sudo`.
 Checks: the three acceptance checks in `tests/sessions/android.md`.
 
+#### ⬜ s3 - [exec] Stack the images
+
+`gis` builds on `linux`, and `3d-gpu` on `gis` built on CUDA. Push each node's `-tools`
+image. Each type keeps its own lock.
+Checks: `test_bake`, `test_changed_targets`, and the `gis` and `3d-gpu` smoke tests.
+
+#### ⬜ s4 - [fast] Docker on the Mac
+
+Wherever the docs send Apple Intelligence work to the host runner (`README.md`,
+`runbooks/`, `specs/design.md`), say the same for Docker: not in a `mac` VM; use the
+host runner, with whatever that Mac has installed.
+Checks: read the three.
+
 ### ⬜ m3 - The GPU types run Docker, with the GPU
 
 #### ⬜ s1 - [deep] G4 host image and per-type zone
@@ -260,6 +294,12 @@ works from it.
 
 Needs the G4 quota.
 Checks: `tests/sessions/linux-gpu.md` and `3d-gpu.md`.
+
+#### ⬜ s3 - [exec] Automate the Python locks
+
+The weekly watch also runs `uv lock --upgrade` for the GPU environments, merging on a
+green build and smoke as for the other locks. Model weights stay pinned by hand.
+Checks: `test_lock_watch`.
 
 ### ⬜ m4 - One backend
 
