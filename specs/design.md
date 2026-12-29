@@ -207,7 +207,8 @@ built yet.
 Verified on the first builds and boots (2026-09-29, Xcode 27.0 base image): `brew
 bundle` including casks; automatic login, which also decides who `tart exec` runs as
 (so the guest user is the base image's `admin`); `ensure-xcode.sh` end to end
-(`automationmodetool` prints a root password prompt but succeeds); `simctl` at build
+(it set Automation Mode itself then; since macOS 27.3 `automationmodetool` refuses root
+and needs the GUI session, so it checks that the base image set it); `simctl` at build
 time (5 iPhone simulators); the runner starting with every flag, including bare
 `--remove-session-state`, and asking for a stop budget of 110 s (the plist gives 120 s).
 

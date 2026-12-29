@@ -43,12 +43,19 @@ fi
 log "enabling developer tools for $GUEST_USER"
 sudo DevToolsSecurity -enable
 sudo dseditgroup -o edit -a "$GUEST_USER" -t user _developer
-# macOS UI tests (XCUITest on a Mac app) otherwise stop at an authentication prompt.
-# It prints "Enter the password for user 'root':" even as root, then succeeds:
-# stdin from /dev/null so it can never wait on that prompt, and the prompt text
-# dropped from the build log. Its exit status still decides.
-automation_output="$(sudo automationmodetool enable-automationmode-without-authentication </dev/null 2>&1)"
-printf '%s\n' "${automation_output//Enter the password for user \'root\':/}"
+# macOS UI tests (XCUITest on a Mac app) otherwise stop at an authentication
+# prompt. Checked, not set: from macOS 27.3 the tool refuses root and changes the
+# setting only from the GUI session, which Packer's SSH isn't, so the Cirrus base
+# image sets it. With no argument the tool only reports, and any user can ask.
+automation_status="$(automationmodetool 2>&1)" || {
+	printf 'automationmodetool failed: %s\n' "$automation_status" >&2
+	exit 1
+}
+[[ "$automation_status" == *"DOES NOT REQUIRE user authentication"* ]] || {
+	printf 'the base image must allow Automation Mode without authentication; automationmodetool says:\n%s\n' "$automation_status" >&2
+	exit 1
+}
+log "Automation Mode needs no authentication"
 
 log "verifying as $GUEST_USER"
 login_shell 'xcodebuild -version'

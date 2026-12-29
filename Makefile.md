@@ -75,7 +75,7 @@ Linux hosts only, from `.env` (see `.env.linux.example`):
 | `help` | List targets (default goal) |
 | `init` | Creates `.env` from `.env.example` (Linux: `.env.linux.example`); runs `packer init` when Packer is installed |
 | `doctor` | `triage` against `triage.yaml` for `MODE` (`run` or `build`). Read-only |
-| `build` | `tart pull` the base image, `packer build` into `agent-macos-next`, then swap it into `agent-macos` so runner VMs never clone a half-built image |
+| `build` | `tart pull` the base image, `packer build` into `agent-macos-next`, then swap it into `agent-macos` so runner VMs never clone a half-built image. Deletes an `agent-macos-next` an unfinished build left, and stops if that VM is running |
 | `lint` | `packer fmt -check`, `shellcheck`, `shfmt -d`, `plutil -lint` |
 | `format` | `packer fmt`, `shfmt -w` |
 | `test` | `packer validate` |
