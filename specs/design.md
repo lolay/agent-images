@@ -80,7 +80,7 @@ CI's Packer must meet it.
 | One runner, one simulator per VM | Keeps sizing predictable: ~12 GB per VM |
 | The base image tracks the latest, like the Claude CLI | Newest Xcode image for the host's macOS, pulled every build; breakage is fixed as it comes rather than avoided by pinning |
 | Ephemeral VMs: one session per clone | A session can `brew install` or decrypt secrets without affecting the next, like a GitHub Actions runner |
-| The image guarantees iOS and watchOS: SDKs, a simulator runtime, and a device | The SDKs ship inside Xcode, but a runtime is a separate download that a base image may lack, so `ensure-xcode.sh` downloads a missing one and fails the build if it can't. The platform list is in `agent-ensure-simulator.sh`, which `ensure-xcode.sh` reads. The base image's tvOS and visionOS come along unchecked |
+| The image guarantees the iOS and watchOS SDKs and simulator runtimes | The SDKs ship inside Xcode, but a runtime is a separate download that a base image may lack, so `ensure-xcode.sh` downloads a missing one and fails the build if it can't. A missing iPhone or Apple Watch device is created at build and at runner start, and a failure there only warns. The platform list is in `agent-ensure-simulator.sh`, which `ensure-xcode.sh` reads. The base image's tvOS and visionOS come along unchecked |
 | The iPhone and Apple Watch simulators aren't paired | `xcodebuild` tests a watch app on an unpaired watch, even one with an iOS companion; only a test of the two apps talking to each other needs `simctl pair` |
 | One image; runner chosen at configure time | The Xcode image is ~150 GB; variants would differ by almost nothing |
 | Secrets in the host Keychain, pushed over `tart exec` stdin | Never in the repo, the image, or a process list |
