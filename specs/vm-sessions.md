@@ -23,9 +23,9 @@ The acceptance test, from an ordinary session:
 
 Not planned:
 
-- Azure support. agent-images and Agentbench stay separate (Owner, 2026-12-29): their
-  mounts, identity, access lists and egress differ, and a second cloud means a second
-  hook, reaper, deploy script and test fake to keep.
+- Azure support (Owner, 2026-12-29). A second cloud means a second hook, reaper,
+  deploy script and test fake to keep, with its own mounts, identity, access lists and
+  egress.
 - Rebuilding each type natively with Packer. It would consume the lock's build
   arguments a second time, outside the Dockerfiles.
 - Docker on `mac`: a macOS guest can't nest a hypervisor ([design.md](design.md),
@@ -84,15 +84,36 @@ disk and 12-hour GPU limits go.
 images) doesn't conflict: the VM runs whatever the container holds. It makes the GPU
 images much larger, so m3 measures their VM build and start times.
 
+## A shared base image
+
+The session and a project's Dockerfiles start from the same layers (Owner,
+2026-12-29). Each type already builds them: the `<type>-tools` stage is the toolsets
+without Claude Code or the runner, and the session image adds those on top. The deploy
+also pushes `agent-base`, `agent-base-gpu` and each `<type>-tools` to Artifact Registry,
+with a commit tag and `latest`, and the VM image pre-pulls them beside the session
+image. The layers are shared, so this costs almost no disk, and `FROM` one of them in a
+session needs no download. Spirula is one of the packages in `3d-gpu`'s layer.
+
+| Tradeoff | What it means | Answer |
+| --- | --- | --- |
+| Size | An app image built on a tools layer carries all of it | Build from the lowest layer that has what's needed |
+| Coupling | A CUDA, GDAL or Spirula update reaches everything built from `latest` | Pin the commit tag, upgrade on purpose |
+| Freshness | A VM has the tags its image was built with | The VM image rebuilds with each deploy |
+| Access | The registry is private: a tag that isn't preloaded, a laptop or CI needs read access | Grant it when the first one asks |
+
 ## End state
 
 Known: yes
 Where this goes: every Linux runner type is a VM, with one backend to maintain.
-Reuse goals: Agentbench copies the host image and boot service for its Azure VMs.
-Built for it now (under ~10% extra): the boot service keeps cloud calls (metadata,
-guest attributes) in their own functions.
+Reuse goals: none.
+Built for it now (under ~10% extra): none.
 Deferred, with trigger: a standby or suspended-VM pool, when start time hurts.
 Fractional G4, when it leaves preview and a half card would do.
+Docker for `mac` sessions (fake runtimes), when the Owner names the app that needs it.
+An option, not committed work: a macOS guest can't run it (Tart's nested virtualization
+is for Linux guests only), so either a Linux VM beside it on the same Mini, with the
+session's Docker client pointed at it and Tart's network isolation loosened for that,
+or Docker on the Mini itself for the host runner.
 
 ## Shape
 
@@ -176,7 +197,8 @@ type's container pre-pulled by digest. A boot service, from
 container with host networking, `/scratch` and `/tmp` at the same paths, the Docker
 socket and its group, a large `/dev/shm`, and
 `TESTCONTAINERS_HOST_OVERRIDE=localhost`. It powers the VM off when the container
-exits or on any failure. A smoke mode runs `agent-cloud-entrypoint smoke` in the
+exits or on any failure. The base and tools tags from "A shared base image" are
+pre-pulled too. A smoke mode runs `agent-cloud-entrypoint smoke` in the
 container and reports through guest attributes.
 Checkpoint: the boot contract (metadata keys, mounts, container flags).
 Checks: `tests/unit/test_host_boot.py`; `packer validate`.
@@ -193,7 +215,8 @@ rejecting what Compute Engine would.
 #### ⬜ s3 - [exec] Docker in the images, and the acceptance test
 
 `images/toolsets/docker` (CLI, Compose, buildx) in `agent-base`. Its smoke, live on a
-VM only, runs the three checks in Goal with plain `docker`; `tests/sessions/linux.md`
+VM only, runs the three checks in Goal with plain `docker`, and a build `FROM`
+`agent-base` with no registry sign-in; `tests/sessions/linux.md`
 adds the Testcontainers run. The session `CLAUDE.md` states what's true: Docker works
 on a VM type, not on a Cloud Run one, and which paths can be mounted.
 
