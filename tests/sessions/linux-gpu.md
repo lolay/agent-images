@@ -54,8 +54,10 @@ checked against a CPU result.
 
 ## 3. PyTorch on the GPU
 
-In a fresh `uv` virtual environment, install PyTorch's CUDA build that matches the
-toolkit (look up the right index URL; don't take the CPU wheel).
+Use the image's PyTorch (`python3`, in `/opt/torch`). Then, in a fresh `uv` virtual
+environment, install PyTorch's CUDA build that matches the toolkit (look up the right
+index URL; don't take the CPU wheel) and check that it passes the first check too: a
+project with its own environment needs that.
 
 - Pass if `torch.cuda.is_available()`, `torch.cuda.get_device_capability()` is
   `(12, 0)`, and `torch.cuda.get_arch_list()` includes `sm_120`.
@@ -97,12 +99,12 @@ the GPU's peak utilization during the render is above 90%.
 
 ## 6. Segmentation
 
-Segment `cuda_render.png` with both SAM models through `spirula sam segment` (weights
-in `/opt/spirula/models`): SAM 2.1 with `--point` on one sphere, SAM 3 with `--text
-"ball"`. Record the seconds for each and save the overlays as `sam2.png` and
-`sam3.png`. Pass if the log's device is the RTX PRO 6000 and each mask covers a
-sphere, not the whole frame. Then write a HEIC with the system `python3`
-(`pillow_heif`) and read it back.
+With the image's own `python3` (`/opt/torch`), segment `cuda_render.png` through
+transformers, from the weights in `/opt/torch/models`: SAM 2.1 with a point on one
+sphere, SAM 3.1 with the text "ball". Record the seconds for each, once the model is
+loaded, and save the masks over the render as `sam2.png` and `sam3.png`. Pass if both
+ran on the GPU and each mask covers a sphere, not the whole frame. Then write a HEIC
+with `pillow_heif` and read it back.
 
 ## 7. Git and report
 

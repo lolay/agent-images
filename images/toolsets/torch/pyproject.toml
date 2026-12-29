@@ -1,0 +1,39 @@
+# The torch toolset's Python environment, installed to /opt/torch (install.sh) and
+# locked in uv.lock. Python is held at the version /opt/3d has, not Homebrew's
+# newest: on 3.15, transformers installs but its kernels dependency doesn't load
+# (2026-12-29). To move it: edit here, run `uv lock --upgrade` in
+# this directory, and the next build installs the lock. PyTorch moves together
+# with /opt/3d's (images/toolsets/3d; test_torch_toolset.py checks).
+[project]
+name = "agent-torch"
+version = "0"
+requires-python = "==3.14.*"
+dependencies = [
+  # PyTorch's CUDA 13.0 build, to match the toolkit and the driver Cloud Run
+  # mounts (580.x); the index below, never PyPI's, which is built for a newer CUDA.
+  "torch==2.14.1",
+  "torchvision",
+  # Runs SAM 2.1 and SAM 3.1 (install.sh has the weights).
+  "transformers",
+  "accelerate",
+  "numpy",
+  "pillow",
+  "pillow-heif",
+]
+
+[tool.uv]
+package = false
+# Only where it runs: the Cloud Run images are Linux on x86-64.
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# Wheels only: a package with none for this Python stops `uv lock` or the build
+# rather than compiling.
+no-build = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }

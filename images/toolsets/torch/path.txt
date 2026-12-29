@@ -1,0 +1,2 @@
+# The locked environment (python, no pip: use uv).
+/opt/torch/.venv/bin

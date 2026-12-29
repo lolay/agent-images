@@ -494,7 +494,6 @@ class ResolveTests(unittest.TestCase):
         cuda = "mirror.gcr.io/nvidia/cuda:13.0.3-devel-ubuntu24.04"
         self.assertIn(f"base - {cuda}@{digest_of(cuda)}", entries)
         self.assertIn("release virtualgl 3.1.5", entries)
-        self.assertIn("release spirula v2026.12.15", entries)
 
     def test_3d_gpu_takes_colmap_and_the_newest_blender(self):
         # Blender's series sort as versions (5.10 after 5.3), not as text.

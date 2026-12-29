@@ -65,7 +65,7 @@ Each type is four things, declared in `infra/gcp/<type>.env`:
 | Type | Image | Backend and resources | Scratch disk | Standby |
 | --- | --- | --- | --- | --- |
 | `linux` | `agent-linux` (`agent-base` as is) | Cloud Run job, 4 vCPU, 16 GiB | 10 GiB | 0: a standby holds 4 vCPU and 16 GiB, about $270 a month; 1 later if cold starts hurt |
-| `linux-gpu` | `agent-linux-gpu` (`linux`'s toolsets on CUDA's devel image, then `heif`, `spirula` and `gpu`) | Cloud Run job, RTX PRO 6000, 20 vCPU, 80 GiB (that GPU's minimum) | 100 GiB | 0: a standby GPU bills the whole time |
+| `linux-gpu` | `agent-linux-gpu` (`linux`'s toolsets on CUDA's devel image, then `torch` and `gpu`) | Cloud Run job, RTX PRO 6000, 20 vCPU, 80 GiB (that GPU's minimum) | 100 GiB | 0: a standby GPU bills the whole time |
 | `gis` | `agent-gis` (toolsets core, native, node, gis: GDAL, PDAL, QGIS from conda-forge) | Cloud Run job, 8 vCPU, 32 GiB (Cloud Run's most memory; gis is bound by memory, not CPU) | 100 GiB | 0: a standby is about $550 a month |
 | `3d-gpu` | `agent-3d-gpu` (toolsets core, native, display, 3d, spirula, gpu on CUDA's devel image: COLMAP and gsplat built for the L4 and Blackwell, Blender, PyTorch, Spirula Studio) | Cloud Run job, RTX PRO 6000, 20 vCPU, 80 GiB | 100 GiB for now: one volume holds at most 100, and `job-spec.sh` mounts one; 200 as two volumes is the aim | 0 |
 | `android` | Compute Engine image | Compute Engine VM per session with nested virtualization ([below](#compute-engine-vm-per-session-android-and-the-gpu-fallback)); Cloud Run has no KVM | 100 GB boot disk | 0 |
@@ -320,11 +320,11 @@ deploys everything. A manual dispatch takes a list of targets, or `all`.
 Each Cloud Run type has a lock in git, `images/cloud/<type>/versions.lock`: every
 dependency resolved to an exact version. It's the record of what the live image was
 built from, and the check compares upstream against it, so nothing ever reads the
-image. Three things are locked elsewhere, and the watch doesn't move them:
-`3d-gpu`'s Python environment, `/opt/3d`, in `images/toolsets/3d/uv.lock` (`uv lock
---upgrade` in a pull request; image-toolsets.md), `heif`'s two wheels in its
-`requirements.txt`, and the SAM weights by revision and SHA-256 in `spirula`'s
-`install.sh`. `scripts/cloud/lock.sh` is its one reader and writer: `resolve <type>`
+image. Two things are locked elsewhere, and the watch doesn't move them:
+the GPU types' Python environments, `/opt/3d` and `/opt/torch`, in `uv.lock` in
+`images/toolsets/3d` and `images/toolsets/torch` (`uv lock --upgrade` in a pull
+request, PyTorch in both at once; image-toolsets.md), and the SAM weights, by revision
+and SHA-256 in the `spirula` and `torch` toolsets. `scripts/cloud/lock.sh` is its one reader and writer: `resolve <type>`
 (Linux, with Docker and Homebrew), `bake-args`, `diff`, `summary`, `pins`, `releases`, `path` and `write` (the
 watch's candidate and `make cloud-lock WRITE=1` write a lock only through it). A lock is
 `<kind> <name> <value>` lines, sorted, under a header:

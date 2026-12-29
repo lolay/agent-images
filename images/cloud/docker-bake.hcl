@@ -180,7 +180,7 @@ target "base-gpu" {
 }
 
 # linux-gpu is linux plus the GPU: linux's own Dockerfile on base-gpu
-# (linux-tools-gpu), then images/cloud/linux-gpu adds heif, spirula and gpu.
+# (linux-tools-gpu), then images/cloud/linux-gpu adds torch and gpu.
 target "linux-tools-gpu" {
   inherits = ["linux-tools"]
   contexts = {

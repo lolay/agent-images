@@ -9,10 +9,10 @@
 #   upstream calls it legacy, and it leaves out SfM and SAM
 #   (specs/image-toolsets.md, "spirula").
 # - SAM 2.1 (Hiera-L) and SAM 3 weights in /opt/spirula/models, which `spirula sam`
-#   runs on the same Vulkan runtime, so no type needs PyTorch for them. They are
-#   sam3.cpp's conversions, at one revision, each checked against its SHA-256.
-#   Meta's own SAM 3 files are gated behind a manual approval; its license allows
-#   redistribution with a copy of itself, so SAM-LICENSE.txt goes in beside them.
+#   runs on the same Vulkan runtime, without PyTorch. They are sam3.cpp's
+#   conversions, at one revision, each checked against its SHA-256. Meta's own SAM 3
+#   files are gated behind a manual approval; its license allows redistribution with
+#   a copy of itself, so SAM-LICENSE.txt goes in beside them.
 #
 # log, die and github_latest are install-toolset.sh's.
 set -euo pipefail
