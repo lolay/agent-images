@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: check-in, 2026-12-30 00:20 UTC. PRs 6 and 1 merged by the Owner (C1, C9). PR 2 merge-ready and waiting for the Owner; m2 to m5 wait on the walk (C8, C7). No unit running. Owner: needed, 5 items to walk.
+Status: check-in, 2026-12-30 00:23 UTC. PRs 6, 1 and 2 merged by the Owner; PR 2's apply is running. m2 to m5 wait on the walk (C8, C7). No unit running. Owner: needed, 5 items to walk (C6 open).
 Run branch: `run/mac-hosts`
 Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
@@ -220,7 +220,7 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
 | # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
 |---|---|---|---|---|---|---|---|
 | 1 | [#208](https://github.com/lolay/agent-images/pull/208) | `feature/telemetry-design` | `main` | m1.s1 | `[study]` | merged, `ab26404` | session_01U87if4WYVviqJGozPhdSVj |
-| 2 | [lolay/infrastructure#327](https://github.com/lolay/infrastructure/pull/327) | `feature/telemetry-infra` (lolay/infrastructure) | `main` | m1.s2 | `[check]` `[security]` | ready, waits for the Owner; merging applies the agents stack (C10) | session_01U87if73txgZ1TgsFv1Fnqs |
+| 2 | [lolay/infrastructure#327](https://github.com/lolay/infrastructure/pull/327) | `feature/telemetry-infra` (lolay/infrastructure) | `main` | m1.s2 | `[check]` `[security]` | merged, `621df8a`; apply run 52644942583 in progress at 00:22 UTC | session_01U87if73txgZ1TgsFv1Fnqs |
 | 3 | - | `feature/m2-capacity-lines` | `main` | m2.s1-s4 | `[check]` `[security]` | - | |
 | 4 | - | `feature/m3-session-telemetry` | `feature/m2-capacity-lines` | m3.s1-s3 | `[check]` `[security]` | - | |
 | 5 | - | `feature/m4-lifecycle-events` | `feature/m2-capacity-lines` | m4.s1-s2, m5.s1 | `[check]` | - | |
@@ -242,8 +242,8 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 - **D5, reversible (PR 6's driver), confirmed (C1): the headless section is a `###` under "Run", after "After a host restart" and before "Over SSH".** As the step says. Undo: move it to the end as a `##`. PR 6.
 - **D6, reversible (m1.s1's author), confirmed (C9): the note's twelve design calls.** Listed in PR 1's description under "Decisions to confirm": one `agent-telemetry v=1 event=<name> ...` line format for capacity and events; GCP `capacity=-` (no type sets a session limit); GCP busy from `pool_active_sessions`; the real `claude_code_self_hosted_orchestrator_` series names; `TELEMETRY_GCP_PROJECT` kept, plus an optional Mac `TELEMETRY_GCP_LOCATION`; `gcp-token.sh` prefers a key on stdin; one lifecycle counter by `event`; the dashboard grouped by `type`; cumulative temporality with repository attributes; `otel-headers.sh` under `images/shared/claude/hooks/`; lines in `textPayload` with the supervisor posting through `entries:write`; Cloud Run events from the entrypoint, Compute Engine's from the reaper. Undo: edit the note before PR 1 merges. PR 1. PR 1's review round amended call 6 (`gcp-token.sh` mints from a key only with `--key-stdin`) and added three: Mac events are one spool file each in `build/telemetry-spool/`, named by `insertId`; a Mac VM that stops answering prints `busy=- standby=-`; the Compute Engine reaper dedupes with a `/dev/shm` state file.
 - **D7, reversible: m1.s1's follow-ups go into the later steps' briefs, not new steps.** m2.s1's `gcp-token.sh` shares `hooks/gcp/lib.sh`'s metadata-token code rather than copying it (AGENTS.md "One source per fact"); m4.s2 passes the hook's spawn time so Cloud Run's `boot_s` counts the cold start; m4 finds a log path for the android guest's session events; the note's `images/shared/telemetry-events.sh` is the one source of the line format for m2 and m4; m4 adds the VM `ready` marker and the spool helper; m3.s3's `secrets.md` entry records that a writer identity can forge capacity and lifecycle lines, not only junk data. Undo: drop the line from the brief. PRs 3 to 5.
-- **D8, reversible: PR 2 adds the 731-day log bucket and leaves out `mac-telemetry`.** The bucket is C6's recommendation and costs cents; `mac-telemetry` waits on C8, since without a key it has no use. Undo: drop `google_logging_project_bucket_config` and its sink before the merge (merging applies the stack), or add the account in a follow-up once C8 is answered. PR 2.
-- **D9, reversible (PR 2's driver): nine Terraform calls, in PR 2's "Decisions to confirm".** PromQL charts repeated per monitored resource type (`telemetry_resource_types`), unverified until data flows; `runner_type` a free-text regex variable, no type list; the bucket in `global`; `_Default` keeps its own 30-day copy; two extra charts (Mac free disk, image age); `prevent_destroy` on the bucket; `TELEMETRY_GCP_PROJECT` appended last in the output keys; `idle_release` counted among failures; Google's dashboard defaults spelled out against drift. Undo: edit `telemetry.tf`, its variables or the template before the merge. PR 2.
+- **D8, reversible, applied with PR 2 (C6 still open): PR 2 adds the 731-day log bucket and leaves out `mac-telemetry`.** The bucket is C6's recommendation and costs cents; `mac-telemetry` waits on C8, since without a key it has no use. Undo: drop `google_logging_project_bucket_config` and its sink before the merge (merging applies the stack), or add the account in a follow-up once C8 is answered. PR 2.
+- **D9, reversible (PR 2's driver), confirmed (C10): nine Terraform calls, in PR 2's "Decisions to confirm".** PromQL charts repeated per monitored resource type (`telemetry_resource_types`), unverified until data flows; `runner_type` a free-text regex variable, no type list; the bucket in `global`; `_Default` keeps its own 30-day copy; two extra charts (Mac free disk, image age); `prevent_destroy` on the bucket; `TELEMETRY_GCP_PROJECT` appended last in the output keys; `idle_release` counted among failures; Google's dashboard defaults spelled out against drift. Undo: edit `telemetry.tf`, its variables or the template before the merge. PR 2.
 
 ## Deviations
 
@@ -286,12 +286,12 @@ Note:
 Kind: decision
 Rec: (a) the 731-day log bucket with Log Analytics for the telemetry lines (about $0.15 a month after two years), log-based metrics for the live dashboard; PR 2 already has it (D8) (b) send the capacity numbers as OTLP gauges (24-month metric retention, cuts the $20 to $35 a month, more code in m2) (c) accept 6 weeks
 Outcome: pending
-Note:
+Note: PR 2 merged with the bucket (D8), so (a) is what's live now; (b) or (c) is a follow-up PR in lolay/infrastructure, and (c) first lifts the bucket's `prevent_destroy`.
 
 ### C10 Merge PR 2 (lolay/infrastructure#327), which applies the agents stack
 Kind: one-way
 Rec: (a) merge it after C6, confirming its nine calls (D9): the plan adds 16 resources, changes and destroys nothing, and costs about $20 to $35 a month; then open the dashboard once data flows (b) change something first: say what (c) hold until C8 is decided
-Outcome: pending
+Outcome: decided: go (the Owner merged lolay/infrastructure#327, 2026-12-30), as built: D9 confirmed
 Note: Merging runs `apply.yml` on `lolay-agents`. A blank Claude Code chart after the first session means the note's Unconfirmed item 10 (metric names); a 403 naming `serviceusage.services.use` on a session export means item 9 (`roles/serviceusage.serviceUsageConsumer` for `agent-runner`). Both are follow-ups, not blockers.
 
 ### C8 How a Mac host gets a GCP identity for telemetry
