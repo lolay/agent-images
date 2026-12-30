@@ -77,6 +77,63 @@ runs as whoever logs in, so a dedicated runner account must be the one that logs
 This is only about the host: VM disks are separate and always boot straight to the
 base image's `admin` user.
 
+### Headless host (Mac mini)
+
+A Mac mini sits on a desk with no monitor and joins the same `mac` environment as the
+other Macs: each host runs its own orchestrator, and runner labels carry the host's name.
+Set it up once with a screen and keyboard (the KVM below), then run it headless. Do the
+Run section's installs, `make init` and `vms/runner.env` first, and the Build section's
+installs too, since this host builds its own image; then:
+
+```fish
+# Power: never sleep, come back after a power cut.
+sudo pmset -a sleep 0 displaysleep 0 disksleep 0 autorestart 1 womp 1
+
+# A unique name: it becomes RUNNER_LABEL_PREFIX and each VM's hostname.
+sudo scutil --set LocalHostName mini-2
+scutil --get LocalHostName
+
+# Join the pool: the same environment secret as the other Macs, the host's own image.
+make secret-set NAME=claude-environment-secret
+make doctor && make doctor MODE=build
+make build                          # the first build downloads the base image (about 80 GB)
+make runner-install
+make runner-status
+```
+
+- `sleep 0`: the host never sleeps, so the orchestrator keeps running and polling.
+- `displaysleep 0`: the display never turns off, so the GUI session the orchestrator
+  runs in stays active.
+- `disksleep 0`: the disks never spin down between sessions.
+- `autorestart 1`: the host starts again by itself after a power cut.
+- `womp 1`: wake for network access, so Screen Sharing and SSH reach it.
+
+`make doctor` warns when `sleep` isn't `0` or `autorestart` isn't `1` (a laptop host
+can't keep `autorestart`, so these are warnings).
+
+- **Automatic login, FileVault off.** Without it the host sits at the login window after a
+  power cut and the orchestrator never starts. Pick the **Automatic login** row of the
+  table in [After a host restart](#after-a-host-restart), for a dedicated runner account on
+  a Mac in a locked space.
+- **Remote access.** Turn on Screen Sharing and Remote Login (System Settings → General →
+  Sharing), so you can reach the host without a screen. Over SSH the login keychain stays
+  locked: see [Over SSH](#over-ssh) for unlocking it before `make secret-set` or a
+  `make doctor` run.
+- **A display.** With no monitor, macOS makes a virtual display, which is enough for the
+  VMs. A screen still matters for first setup, a stuck update and a dead network. A KVM
+  with EDID emulation on every port keeps every Mac seeing a monitor even when the KVM is
+  on another host; a dummy HDMI plug does the same for one mini. The pick and what to check
+  are in the spec's [Desk setup](../specs/mac-hosts.md#desk-setup).
+- **Telemetry key.** Optional, and only if you turned telemetry on
+  (`TELEMETRY_GCP_PROJECT` set). Without the key the host behaves as before and
+  says so once in its log.
+- **Sizing.** A 24 GB host sets `VM_MEMORY_GB=10` in `.env`, so two VMs and macOS fit. The
+  32 GB default is 12.
+
+Once `make runner-status` is healthy the host takes `mac` sessions alongside the others,
+with nothing to change on them. Rebuild hosts one at a time
+([rebuild.md](rebuild.md#several-hosts)).
+
 ### Over SSH
 
 Over SSH, the login keychain stays locked even while you're logged in at the Mac, so
