@@ -106,7 +106,9 @@ agent-base-gpu   (CUDA)      the same Dockerfiles, built again
 
 `android` (a native VM image) and `mac` stay outside it. Today `gis` and `3d-gpu` each
 start from the bare base, so `gis` gains `linux`'s languages and `3d-gpu` gains those
-and GIS. Both grow.
+and GIS. Both grow. The `gis` and `3d` toolsets each put
+their own Python first on `PATH`, so in `3d-gpu` `/opt/3d`'s `python3` wins and GIS
+Python is run by its path.
 
 The session and a project's Dockerfiles share these layers. Each node's `-tools` stage
 is the toolsets without Claude Code or the runner, and the session image adds those on
