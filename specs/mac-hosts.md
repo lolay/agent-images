@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: check-in, 2026-12-30 00:19 UTC. PR 6 merged by the Owner (C1). PRs 1 and 2 merge-ready and waiting for the Owner; m2 to m5 wait on the walk (C8, C7). No unit running. Owner: needed, 6 items to walk.
+Status: check-in, 2026-12-30 00:20 UTC. PRs 6 and 1 merged by the Owner (C1, C9). PR 2 merge-ready and waiting for the Owner; m2 to m5 wait on the walk (C8, C7). No unit running. Owner: needed, 5 items to walk.
 Run branch: `run/mac-hosts`
 Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
@@ -219,7 +219,7 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
 
 | # | PR | Branch | Base | Steps | Tier, risk | State | Driver |
 |---|---|---|---|---|---|---|---|
-| 1 | [#208](https://github.com/lolay/agent-images/pull/208) | `feature/telemetry-design` | `main` | m1.s1 | `[study]` | ready, waits for the Owner (C9) | session_01U87if4WYVviqJGozPhdSVj |
+| 1 | [#208](https://github.com/lolay/agent-images/pull/208) | `feature/telemetry-design` | `main` | m1.s1 | `[study]` | merged, `ab26404` | session_01U87if4WYVviqJGozPhdSVj |
 | 2 | [lolay/infrastructure#327](https://github.com/lolay/infrastructure/pull/327) | `feature/telemetry-infra` (lolay/infrastructure) | `main` | m1.s2 | `[check]` `[security]` | ready, waits for the Owner; merging applies the agents stack (C10) | session_01U87if73txgZ1TgsFv1Fnqs |
 | 3 | - | `feature/m2-capacity-lines` | `main` | m2.s1-s4 | `[check]` `[security]` | - | |
 | 4 | - | `feature/m3-session-telemetry` | `feature/m2-capacity-lines` | m3.s1-s3 | `[check]` `[security]` | - | |
@@ -240,7 +240,7 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 - **D3, reversible (PR 6's driver), confirmed (C1): the power checks are their own `Power` group in `triage.yaml`, not under `Restarts`.** Undo: move the two items into `Restarts`. PR 6.
 - **D4, reversible (PR 6's driver), confirmed (C1): the checks run `sh -c "pmset -g | grep -Eq ..."`, not triage's `matches:`.** How `matches:` treats multi-line output wasn't confirmed. It is RE2 on the whole stdout, so `(?m)^...` anchors per line (checked on triage v0.5.0); the docs don't say so, filed as lolay/triage#17. Undo: swap in `matches: '(?m)^\s*sleep\s+0\b'` and its `autorestart` twin. PR 6.
 - **D5, reversible (PR 6's driver), confirmed (C1): the headless section is a `###` under "Run", after "After a host restart" and before "Over SSH".** As the step says. Undo: move it to the end as a `##`. PR 6.
-- **D6, reversible (m1.s1's author): the note's twelve design calls.** Listed in PR 1's description under "Decisions to confirm": one `agent-telemetry v=1 event=<name> ...` line format for capacity and events; GCP `capacity=-` (no type sets a session limit); GCP busy from `pool_active_sessions`; the real `claude_code_self_hosted_orchestrator_` series names; `TELEMETRY_GCP_PROJECT` kept, plus an optional Mac `TELEMETRY_GCP_LOCATION`; `gcp-token.sh` prefers a key on stdin; one lifecycle counter by `event`; the dashboard grouped by `type`; cumulative temporality with repository attributes; `otel-headers.sh` under `images/shared/claude/hooks/`; lines in `textPayload` with the supervisor posting through `entries:write`; Cloud Run events from the entrypoint, Compute Engine's from the reaper. Undo: edit the note before PR 1 merges. PR 1. PR 1's review round amended call 6 (`gcp-token.sh` mints from a key only with `--key-stdin`) and added three: Mac events are one spool file each in `build/telemetry-spool/`, named by `insertId`; a Mac VM that stops answering prints `busy=- standby=-`; the Compute Engine reaper dedupes with a `/dev/shm` state file.
+- **D6, reversible (m1.s1's author), confirmed (C9): the note's twelve design calls.** Listed in PR 1's description under "Decisions to confirm": one `agent-telemetry v=1 event=<name> ...` line format for capacity and events; GCP `capacity=-` (no type sets a session limit); GCP busy from `pool_active_sessions`; the real `claude_code_self_hosted_orchestrator_` series names; `TELEMETRY_GCP_PROJECT` kept, plus an optional Mac `TELEMETRY_GCP_LOCATION`; `gcp-token.sh` prefers a key on stdin; one lifecycle counter by `event`; the dashboard grouped by `type`; cumulative temporality with repository attributes; `otel-headers.sh` under `images/shared/claude/hooks/`; lines in `textPayload` with the supervisor posting through `entries:write`; Cloud Run events from the entrypoint, Compute Engine's from the reaper. Undo: edit the note before PR 1 merges. PR 1. PR 1's review round amended call 6 (`gcp-token.sh` mints from a key only with `--key-stdin`) and added three: Mac events are one spool file each in `build/telemetry-spool/`, named by `insertId`; a Mac VM that stops answering prints `busy=- standby=-`; the Compute Engine reaper dedupes with a `/dev/shm` state file.
 - **D7, reversible: m1.s1's follow-ups go into the later steps' briefs, not new steps.** m2.s1's `gcp-token.sh` shares `hooks/gcp/lib.sh`'s metadata-token code rather than copying it (AGENTS.md "One source per fact"); m4.s2 passes the hook's spawn time so Cloud Run's `boot_s` counts the cold start; m4 finds a log path for the android guest's session events; the note's `images/shared/telemetry-events.sh` is the one source of the line format for m2 and m4; m4 adds the VM `ready` marker and the spool helper; m3.s3's `secrets.md` entry records that a writer identity can forge capacity and lifecycle lines, not only junk data. Undo: drop the line from the brief. PRs 3 to 5.
 - **D8, reversible: PR 2 adds the 731-day log bucket and leaves out `mac-telemetry`.** The bucket is C6's recommendation and costs cents; `mac-telemetry` waits on C8, since without a key it has no use. Undo: drop `google_logging_project_bucket_config` and its sink before the merge (merging applies the stack), or add the account in a follow-up once C8 is answered. PR 2.
 - **D9, reversible (PR 2's driver): nine Terraform calls, in PR 2's "Decisions to confirm".** PromQL charts repeated per monitored resource type (`telemetry_resource_types`), unverified until data flows; `runner_type` a free-text regex variable, no type list; the bucket in `global`; `_Default` keeps its own 30-day copy; two extra charts (Mac free disk, image age); `prevent_destroy` on the bucket; `TELEMETRY_GCP_PROJECT` appended last in the output keys; `idle_release` counted among failures; Google's dashboard defaults spelled out against drift. Undo: edit `telemetry.tf`, its variables or the template before the merge. PR 2.
@@ -273,13 +273,13 @@ Note:
 ### C9 Merge PR 1 (#208), the telemetry design note
 Kind: merge
 Rec: (a) merge it once you've reviewed it, which confirms the note's design calls (D6, C5) (b) change some calls first: say which, and its driver reworks the note (c) hold
-Outcome: pending
-Note:
+Outcome: decided: merge (the Owner merged #208 on GitHub, 2026-12-30), as built: D6 confirmed
+Note: Merged by the Owner as `ab26404`.
 
 ### C5 Confirm the note's design calls (D6) when you review PR 1
 Kind: decision
 Rec: (a) accept the twelve calls as written in PR 1's "Decisions to confirm" (b) change some: say which, and PR 1's driver reworks the note before it merges
-Outcome: folded into C9
+Outcome: decided with C9: D6 confirmed
 Note:
 
 ### C6 Two-year retention for the capacity data
