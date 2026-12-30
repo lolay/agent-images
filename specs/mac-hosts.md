@@ -1,6 +1,6 @@
 # Mac run hosts
 
-Status: check-in, 2026-12-15 10:20 UTC. m1 and m6 built: PRs 1, 2 and 6 merge-ready and waiting for the Owner; m2 to m5 wait on the walk (C8, C7). No unit running. Owner: needed, 8 items to walk.
+Status: check-in, 2026-12-30 00:19 UTC. PR 6 merged by the Owner (C1). PRs 1 and 2 merge-ready and waiting for the Owner; m2 to m5 wait on the walk (C8, C7). No unit running. Owner: needed, 6 items to walk.
 Run branch: `run/mac-hosts`
 Root: session_01U87if7YnmKd3yoW33AFEjS https://claude.ai/code/session_01U87if7YnmKd3yoW33AFEjS
 Handle: dipper
@@ -224,7 +224,7 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-15).
 | 3 | - | `feature/m2-capacity-lines` | `main` | m2.s1-s4 | `[check]` `[security]` | - | |
 | 4 | - | `feature/m3-session-telemetry` | `feature/m2-capacity-lines` | m3.s1-s3 | `[check]` `[security]` | - | |
 | 5 | - | `feature/m4-lifecycle-events` | `feature/m2-capacity-lines` | m4.s1-s2, m5.s1 | `[check]` | - | |
-| 6 | [#207](https://github.com/lolay/agent-images/pull/207) | `feature/m6-headless-mac-hosts` | `main` | m6.s1-s3 | `[skim]` | ready, waits for the Owner (C1) | session_01U87if56Cox3ACvZoKmb7Gx |
+| 6 | [#207](https://github.com/lolay/agent-images/pull/207) | `feature/m6-headless-mac-hosts` | `main` | m6.s1-s3 | `[skim]` | merged, `6b56360` | session_01U87if56Cox3ACvZoKmb7Gx |
 
 PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it, and PR 2 waits on nothing but the note. Data shows up once PR 2 is applied. PR 6 has no ties to the others.
 
@@ -237,9 +237,9 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 - 2026-12-08: The goal is a capacity dashboard by type over time (capacity, busy, backlog), plus Claude Code's per-session usage telemetry, runner tags, and runner lifecycle events (Owner).
 - **D1, reversible: m1.s1's design note is its own spec, `specs/telemetry.md`, not a section of this file.** m1.s1 says "under this spec's Telemetry", but only the root writes this file and code PRs never touch it, so PR 1 carries the note as `specs/telemetry.md` (plus its `specs/README.md` row), and this file's "Telemetry" section links it once PR 1 merges. It is also the living spec for the capability after the run. Undo: fold the note into this file's "Telemetry" section in the closing PR and delete `specs/telemetry.md`. PR 1.
 - **D2, reversible: m6.s1 names the telemetry key without a link.** m6.s1 links m5.s1's "Telemetry" section, which PR 5 writes later, and its check says every link resolves. PR 6 says the key is optional (only with telemetry on) in plain text; PR 5 adds the link when it adds the section. Undo: none needed once PR 5 lands. PR 6.
-- **D3, reversible (PR 6's driver): the power checks are their own `Power` group in `triage.yaml`, not under `Restarts`.** Undo: move the two items into `Restarts`. PR 6.
-- **D4, reversible (PR 6's driver): the checks run `sh -c "pmset -g | grep -Eq ..."`, not triage's `matches:`.** How `matches:` treats multi-line output wasn't confirmed. It is RE2 on the whole stdout, so `(?m)^...` anchors per line (checked on triage v0.5.0); the docs don't say so, filed as lolay/triage#17. Undo: swap in `matches: '(?m)^\s*sleep\s+0\b'` and its `autorestart` twin. PR 6.
-- **D5, reversible (PR 6's driver): the headless section is a `###` under "Run", after "After a host restart" and before "Over SSH".** As the step says. Undo: move it to the end as a `##`. PR 6.
+- **D3, reversible (PR 6's driver), confirmed (C1): the power checks are their own `Power` group in `triage.yaml`, not under `Restarts`.** Undo: move the two items into `Restarts`. PR 6.
+- **D4, reversible (PR 6's driver), confirmed (C1): the checks run `sh -c "pmset -g | grep -Eq ..."`, not triage's `matches:`.** How `matches:` treats multi-line output wasn't confirmed. It is RE2 on the whole stdout, so `(?m)^...` anchors per line (checked on triage v0.5.0); the docs don't say so, filed as lolay/triage#17. Undo: swap in `matches: '(?m)^\s*sleep\s+0\b'` and its `autorestart` twin. PR 6.
+- **D5, reversible (PR 6's driver), confirmed (C1): the headless section is a `###` under "Run", after "After a host restart" and before "Over SSH".** As the step says. Undo: move it to the end as a `##`. PR 6.
 - **D6, reversible (m1.s1's author): the note's twelve design calls.** Listed in PR 1's description under "Decisions to confirm": one `agent-telemetry v=1 event=<name> ...` line format for capacity and events; GCP `capacity=-` (no type sets a session limit); GCP busy from `pool_active_sessions`; the real `claude_code_self_hosted_orchestrator_` series names; `TELEMETRY_GCP_PROJECT` kept, plus an optional Mac `TELEMETRY_GCP_LOCATION`; `gcp-token.sh` prefers a key on stdin; one lifecycle counter by `event`; the dashboard grouped by `type`; cumulative temporality with repository attributes; `otel-headers.sh` under `images/shared/claude/hooks/`; lines in `textPayload` with the supervisor posting through `entries:write`; Cloud Run events from the entrypoint, Compute Engine's from the reaper. Undo: edit the note before PR 1 merges. PR 1. PR 1's review round amended call 6 (`gcp-token.sh` mints from a key only with `--key-stdin`) and added three: Mac events are one spool file each in `build/telemetry-spool/`, named by `insertId`; a Mac VM that stops answering prints `busy=- standby=-`; the Compute Engine reaper dedupes with a `/dev/shm` state file.
 - **D7, reversible: m1.s1's follow-ups go into the later steps' briefs, not new steps.** m2.s1's `gcp-token.sh` shares `hooks/gcp/lib.sh`'s metadata-token code rather than copying it (AGENTS.md "One source per fact"); m4.s2 passes the hook's spawn time so Cloud Run's `boot_s` counts the cold start; m4 finds a log path for the android guest's session events; the note's `images/shared/telemetry-events.sh` is the one source of the line format for m2 and m4; m4 adds the VM `ready` marker and the spool helper; m3.s3's `secrets.md` entry records that a writer identity can forge capacity and lifecycle lines, not only junk data. Undo: drop the line from the brief. PRs 3 to 5.
 - **D8, reversible: PR 2 adds the 731-day log bucket and leaves out `mac-telemetry`.** The bucket is C6's recommendation and costs cents; `mac-telemetry` waits on C8, since without a key it has no use. Undo: drop `google_logging_project_bucket_config` and its sink before the merge (merging applies the stack), or add the account in a follow-up once C8 is answered. PR 2.
@@ -261,13 +261,13 @@ PR 1 merges first: every later PR builds to its note. PRs 3 to 5 then follow it,
 ### C1 Merge PR 6 (#207), headless Mac mini hosts
 Kind: merge
 Rec: (a) merge it as built, which confirms D3 to D5 (C2): `[skim]`, runbooks and two warn-only doctor checks, gate green (b) change something first: say what (c) hold
-Outcome: pending
-Note:
+Outcome: decided: merge (the Owner merged #207 on GitHub, 2026-12-30), as built: D3 to D5 confirmed
+Note: Merged by the Owner as `6b56360`.
 
 ### C2 Confirm PR 6's layout calls (D3 to D5)
 Kind: decision
 Rec: (a) keep all three as built (b) change one: say which
-Outcome: folded into C1
+Outcome: decided with C1: D3 to D5 confirmed
 Note:
 
 ### C9 Merge PR 1 (#208), the telemetry design note
