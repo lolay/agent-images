@@ -155,6 +155,17 @@ class EnsureXcodeTests(unittest.TestCase):
         self.assertNotIn("verifying as", result.stdout)
         self.assertIn("tool broke", result.stderr)
 
+    def test_a_command_that_fails_without_a_word_is_named(self):
+        write_executable(self.bin / "DevToolsSecurity", "exit 3\n")
+        result = self.ensure_xcode()
+        self.assertEqual(result.returncode, 3)
+        self.assertRegex(result.stderr, r"ensure-xcode: line \d+: exit 3: sudo DevToolsSecurity -enable")
+
+    def test_a_failure_inside_a_function_is_named(self):
+        # The login shell this class stops at is a command inside login_shell.
+        result = self.ensure_xcode()
+        self.assertRegex(result.stderr, r'ensure-xcode: line \d+: exit \d+: /bin/zsh -lc "\$1"')
+
     def downloads(self):
         return [call for call in self.calls.read_text().splitlines() if call.startswith("-downloadPlatform")]
 
