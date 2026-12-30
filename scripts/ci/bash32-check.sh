@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks the host scripts and the GCP library still run under /bin/bash, which
-# on macOS is bash 3.2: no mapfile, declare -A, [[ -v ]], ${x,,}. The Mac host
-# runs them there (make runner-install), but cloud-test's bash is 5 and hides a
+# on macOS is bash 3.2: no mapfile, declare -A, [[ -v ]], ${x,,}. They are kept
+# runnable there to try things on a Mac, but cloud-test's bash is 5 and hides a
 # bash 4 construct, so ci.yml's macOS job runs this through make test.
 #
 # Usage: scripts/ci/bash32-check.sh
