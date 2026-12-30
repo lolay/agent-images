@@ -58,8 +58,8 @@ today. The VM serves one session, its service account has logging and the two bu
 and Compute Engine deletes it at `maxRunDuration`, which nothing inside can change.
 
 **One caveat of the socket.** `docker run -v` resolves paths on the VM, so only paths
-mounted at the same place in both work: `/scratch` (the checkouts and `TMPDIR`) and
-`/tmp`. A mount from `$HOME` comes up empty. m1.s3 checks what that breaks; the
+mounted at the same place in both work: `/scratch` (the checkouts and `TMPDIR`),
+`/tmp` and the two bucket mounts. A mount from `$HOME` comes up empty. m1.s3 checks what that breaks; the
 fallback is a privileged session container with its own daemon.
 
 **What gets worse: start time.** `linux` starts in about 55 s on Cloud Run. A VM has
@@ -101,7 +101,7 @@ agent-base-gpu   (CUDA)      the same Dockerfiles, built again
 └── linux
     ├── linux-gpu            + PyTorch, SAM, gpu
     └── gis
-        └── 3d-gpu           + 3d, Spirula, gpu
+        └── 3d-gpu           + 3d, Spirula (PR 214), gpu
 ```
 
 `android` (a native VM image) and `mac` stay outside it. Today `gis` and `3d-gpu` each
@@ -109,6 +109,10 @@ start from the bare base, so `gis` gains `linux`'s languages and `3d-gpu` gains 
 and GIS. Both grow. The `gis` and `3d` toolsets each put
 their own Python first on `PATH`, so in `3d-gpu` `/opt/3d`'s `python3` wins and GIS
 Python is run by its path.
+
+A node is built once, and its children build on that image, not on their own copy.
+Its pins come from one lock: `linux`'s for the Ubuntu base and `linux`, `linux-gpu`'s
+for the CUDA ones, and each leaf's lock for what only it adds.
 
 The session and a project's Dockerfiles share these layers. Each node's `-tools` stage
 is the toolsets without Claude Code or the runner, and the session image adds those on
@@ -119,7 +123,7 @@ one of them in a session needs no download.
 | Tradeoff | What it means | Answer |
 | --- | --- | --- |
 | Size | An image built on a node carries everything above it | Build from the lowest node that has what's needed |
-| Coupling | A CUDA, GDAL or Spirula update reaches everything below it. Wanted (Owner) | Pin the commit tag. When an upgrade can't go to everyone at once, add it as a variant type |
+| Coupling | A CUDA, GDAL or Spirula update reaches everything below it. Wanted (Owner) | When an upgrade can't go to everyone at once, add it as a variant type. A commit tag is no pin: the registry keeps two versions |
 | Updates | Stale layers | The weekly lock watch moves them; m3.s3 adds the Python environments it skips |
 | Access | The registry is private: a tag that isn't preloaded, a laptop or CI needs read access | Grant it when the first one asks |
 
@@ -143,14 +147,16 @@ Creates:
 
 Modifies:
 - `hooks/gcp/spawn-runner`, `hooks/gcp/lib.sh`
-- `scripts/cloud/deploy.sh`, `scripts/cloud/changed-targets.sh`,
-  `scripts/cloud/job-spec.sh` (removed in m4)
+- `scripts/cloud/deploy.sh`, `scripts/cloud/changed-targets.sh`, `scripts/cloud/lib.sh`,
+  `scripts/cloud/lock.sh`, `scripts/cloud/pr-check.sh`, `scripts/cloud/job-spec.sh`
+  (removed in m4), `Makefile`,
+  `images/toolsets/toolset-checks.sh`
 - `images/cloud/base/Dockerfile`, `images/cloud/entrypoint.sh`,
   `images/cloud/docker-bake.hcl`, `images/cloud/orchestrator/supervisor.sh`
 - `images/cloud/gis/Dockerfile`, `images/cloud/3d-gpu/Dockerfile`
 - `scripts/cloud/lock-watch.sh`, `.github/workflows/lock-watch.yml`
 - `runbooks/host-runner.md`, `runbooks/README.md`, `specs/design.md`
-- `images/android/toolsets.txt`
+- `images/android/gce/`
 - `infra/gcp/linux.env`, `gis.env`, `linux-gpu.env`, `3d-gpu.env`
 - `.github/workflows/cloud-deploy.yml`, `.github/workflows/cloud-build.yml`
 - `tests/unit/` (hook, deploy, supervisor, fake_gcp, bake), `tests/sessions/`
@@ -180,8 +186,8 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-29).
 Run on each PR's final head before it is merge-ready; the PR description says what it
 showed. A live deploy happens only on merge, so the session tests are steps.
 
-- PR 1: `make pre-commit MODE=android` passes, `packer validate` accepts the host
-  template, and each new guard test goes red with its guard removed.
+- PR 1: `make pre-commit MODE=android` passes, its `cloud-lint` validates the host
+  template too, and each new guard test goes red with its guard removed.
 - PR 2: `make cloud-smoke` for `linux` passes with the `docker` toolset's checks, the
   live ones skipped and named.
 - PR 3: `make cloud-test` passes with `linux` and `gis` as VM types and no
@@ -218,14 +224,15 @@ Beside today's `linux`, as a second environment, so daily work is untouched.
 registry mirror (a shared NAT address hits Docker Hub's anonymous limit), and the
 type's container pre-pulled by digest. A boot service, from
 `agent-gce-order.sh`, reads the work order and settings from metadata, then runs the
-container with host networking, `/scratch` and `/tmp` at the same paths, the Docker
-socket and its group, a large `/dev/shm`, and
+container with host networking, `/scratch`, `/tmp`, `/mnt/outputs` and `/mnt/datasets`
+at the same paths, the Docker socket and its group, a large `/dev/shm`, and
 `TESTCONTAINERS_HOST_OVERRIDE=localhost`. It powers the VM off when the container
 exits or on any failure. The base and `-tools` tags from "One tree of images" are
 pre-pulled too. A smoke mode runs `agent-cloud-entrypoint smoke` in the
 container and reports through guest attributes.
 Checkpoint: the boot contract (metadata keys, mounts, container flags).
-Checks: `tests/unit/test_host_boot.py`; `packer validate`.
+`make cloud-lint` validates this template as it does `android`'s.
+Checks: `tests/unit/test_host_boot.py`; `make cloud-lint MODE=android`.
 
 #### ⬜ s2 - [exec] Hook, deploy and reaper
 
@@ -238,16 +245,19 @@ rejecting what Compute Engine would.
 
 #### ⬜ s3 - [exec] Docker in the images, and the acceptance test
 
-`images/toolsets/docker` (CLI, Compose, buildx) in `agent-base`. Its smoke, live on a
-VM only, runs the three checks in Goal with plain `docker`, and a build `FROM`
+`images/toolsets/docker` (CLI, Compose, buildx) in `agent-base`. Its smoke is marked
+for VMs: only the host image's smoke mode runs it, and Cloud Run and pull request
+smokes skip it by name, since they have no daemon. Each check fits the 120 s limit
+(pre-pull its test images). It runs the three checks in Goal with plain `docker`, and a build `FROM`
 `agent-base` with no registry sign-in; `tests/sessions/linux.md`
 adds the Testcontainers run. The session `CLAUDE.md` states what's true: Docker works
 on a VM type, not on a Cloud Run one, and which paths can be mounted.
 
 #### ⬜ s4 - Owner: the canary environment
 
-Create "Agent: Linux VM" in claude.ai and `claude-env-linux-vm` in Secret Manager.
-In `lolay/infrastructure`, give the image build VM read access to Artifact Registry.
+Before PR 1 merges, since its deploy builds the host image. Create "Agent: Linux VM" in claude.ai and `claude-env-linux-vm` in Secret Manager.
+In `lolay/infrastructure`, add a service account for the image build VM (it has none),
+with read access to Artifact Registry, that CI may act as.
 Request Compute Engine G4 quota.
 
 #### ⬜ s5 - [exec] Session test and timings
@@ -260,21 +270,29 @@ acceptance check or a start over 3 minutes goes to the Owner before m2.
 
 #### ⬜ s1 - [exec] Switch `linux` and `gis`
 
-Set their env files to the VM backend, mount the outputs and datasets buckets with
+First, what picks container types by `BACKEND=run` (pull request builds and smokes,
+the lock and its weekly watch, `test_bake`) picks them by their Dockerfile instead.
+A `BACKEND` change builds that type's VM image, and the orchestrator isn't deployed
+unless the image is promoted, so a failed build leaves the type on Cloud Run.
+Then set their env files to the VM backend, mount the outputs and datasets buckets with
 gcsfuse, delete `linux-vm`, and update the specs and `AGENTS.md` ("No Docker in a
-session"). Cloud Run jobs stay deployed until m4, so reverting an env file is the
-rollback.
-Checks: `tests/sessions/linux.md` and `gis.md` after the merge.
+session"). The smoke VM takes the type's service account, and its smoke fails unless
+both bucket paths are real mounts. Cloud Run jobs stay deployed until m4, so reverting
+an env file is the rollback.
+Checks: `test_lock_watch`, `test_changed_targets`, `test_deploy`;
+`tests/sessions/linux.md` and `gis.md` after the merge.
 
 #### ⬜ s2 - [exec] Docker on `android`
 
-Add the toolset to its image. It's already a VM with `sudo`.
+`images/android/gce` installs the toolset and Docker Engine, with `ubuntu` in the
+`docker` group. The LXD image is left as it is.
 Checks: the three acceptance checks in `tests/sessions/android.md`.
 
 #### ⬜ s3 - [exec] Stack the images
 
 `gis` builds on `linux`, and `3d-gpu` on `gis` built on CUDA. Push each node's `-tools`
-image. Each type keeps its own lock.
+image. The parent lookup (`cloud_parent_of`) reads the final stage's `FROM`, not the
+first, which in `3d-gpu` is the COLMAP builder's.
 Checks: `test_bake`, `test_changed_targets`, and the `gis` and `3d-gpu` smoke tests.
 
 #### ⬜ s4 - [fast] Docker on the Mac
@@ -310,8 +328,9 @@ Checks: `test_lock_watch`.
 
 First read Cloud Run's release notes and container contract. If Google has shipped or
 announced a way for a session there to run Docker, stop and ask the Owner (Q1).
-Otherwise delete the job paths in the hook, deploy, supervisor and specs, and the Cloud Run
-jobs (the deploy's prune).
+Otherwise delete the job paths in the hook, deploy, supervisor and specs, and each
+type's `agent-<type>` and `agent-<type>-next` jobs by name: the deploy's prune skips a
+type that still has an env file.
 
 ## Open questions
 
