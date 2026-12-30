@@ -4,16 +4,16 @@ Status: approved 2026-12-29, not started. Owner: not needed.
 Run branch: `claude/curlew/plan`
 Root: none yet
 Handle: curlew
-Budget: about $65 for the run (API-equivalent). Spent: none.
+Budget: about $80 for the run (API-equivalent). Spent: none.
 
 ## Goal
 
 A session on any Linux runner type can run Docker, with no special steps (Owner,
 2026-12-29). Cloud Run can't do that for the `ubuntu` user, so the Cloud Run types
 (`linux`, `gis`, `linux-gpu`, `3d-gpu`) move to one Compute Engine VM per session, as
-`android` already is. The images don't change shape: each VM runs the type's container
-image, built by the same Dockerfiles, toolsets, locks and smoke tests. The types keep
-working while this lands.
+`android` already is. Each VM runs the type's container image, built by the same
+Dockerfiles, toolsets, locks and smoke tests. `android` moves to the same path last, so
+one kind of VM is left to manage. The types keep working while this lands.
 
 The acceptance test, from an ordinary session:
 
@@ -82,9 +82,8 @@ disk and 12-hour GPU limits go.
 - The smallest whole card is `g4-standard-48` (48 vCPU, 180 GB). The fractional sizes
   are a preview in one zone with a different driver, so they're left out.
 
-[PR 214](https://github.com/lolay/agent-images/pull/214) (PyTorch and SAM in the GPU
-images) doesn't conflict: the VM runs whatever the container holds. It makes the GPU
-images much larger, so m3 measures their VM build and start times.
+The GPU images carry PyTorch, SAM and Spirula, which makes them much larger than the
+rest, so m3 measures their VM build and start times.
 
 ## One tree of images
 
@@ -95,16 +94,17 @@ on CUDA.
 ```
 agent-base       (Ubuntu)
 └── linux
-    └── gis                  + GDAL, PDAL, QGIS
+    ├── gis                  + GDAL, PDAL, QGIS
+    └── android              + Android SDK, emulator, NDK (m5)
 
 agent-base-gpu   (CUDA)      the same Dockerfiles, built again
 └── linux
     ├── linux-gpu            + PyTorch, SAM, gpu
     └── gis
-        └── 3d-gpu           + 3d, Spirula (PR 214), gpu
+        └── 3d-gpu           + 3d, Spirula, gpu
 ```
 
-`android` (a native VM image) and `mac` stay outside it. Today `gis` and `3d-gpu` each
+`mac` stays outside it, and `android` is a native VM image until m5. Today `gis` and `3d-gpu` each
 start from the bare base, so `gis` gains `linux`'s languages and `3d-gpu` gains those
 and GIS. Both grow. The `gis` and `3d` toolsets each put
 their own Python first on `PATH`, so in `3d-gpu` `/opt/3d`'s `python3` wins and GIS
@@ -127,10 +127,36 @@ one of them in a session needs no download.
 | Updates | Stale layers | The weekly lock watch moves them; m3.s3 adds the Python environments it skips |
 | Access | The registry is private: a tag that isn't preloaded, a laptop or CI needs read access | Grant it when the first one asks |
 
+## `android` is managed like `linux`
+
+`android` has its own VM image because Cloud Run has no KVM for the emulator. Once
+every type is a container on a VM, that reason is gone, and it moves onto the tree
+(Owner, 2026-12-29: managed just like the `linux` VM). It gets the same host image,
+boot service, hook path, deploy, smoke, promote, reaper, settings, lock and weekly
+watch, and pull request builds. It differs in three things only:
+
+- its container image: `linux` plus the `android`, `android-rust` and `android-go`
+  toolsets;
+- nested virtualization on the VM, with `/dev/kvm` passed into the container;
+- a warm-up step. A `docker build` has no KVM, so the host image build runs the image's
+  warm-up script once, which boots the emulator and saves its quickboot snapshot into a
+  host directory that the boot service mounts back. Not `docker commit`: the first write
+  to a multi-gigabyte file in an image layer copies the whole file, at session start.
+
+The bar is about today's emulator start: 27 s on a new VM and 6 s warm
+([gcp.md](gcp.md)). The VM smoke times both, and more than 40 s or 10 s doesn't
+promote: `android` then stays native and the Owner decides.
+
+It costs a bigger image, since `android` leaves out `python`, `proto`, `terraform` and
+`browser` today ([image-toolsets.md](image-toolsets.md), "`android` is not `linux` plus
+Android", which this reverses for the VM). The LXD image on a Linux host keeps its own
+toolset list and scripts, and the shared `android` toolsets stay usable by both.
+
 ## End state
 
 Known: yes
-Where this goes: every Linux runner type is a VM, with one backend to maintain.
+Where this goes: every Linux runner type is a container on a VM, with one host image,
+one backend and one deploy path to maintain.
 Reuse goals: none.
 Built for it now (under ~10% extra): none.
 Deferred, with trigger: a standby or suspended-VM pool, when start time hurts.
@@ -140,8 +166,9 @@ Fractional G4, when it leaves preview and a half card would do.
 
 Creates:
 - `images/cloud/host/` (Packer template, provision script, boot service): the VM that
-  runs a type's container. `images/android/gce` installs tools natively and stays.
+  runs a type's container. `images/android/gce` installs tools natively, until m5.
 - `images/toolsets/docker/`: the Docker CLI, Compose and buildx, their checks.
+- `images/cloud/android/Dockerfile` (m5).
 - `infra/gcp/linux-vm.env`: the canary type, deleted in m2.
 - `tests/unit/test_host_boot.py`: the boot service against the fake metadata server.
 
@@ -156,8 +183,8 @@ Modifies:
 - `images/cloud/gis/Dockerfile`, `images/cloud/3d-gpu/Dockerfile`
 - `scripts/cloud/lock-watch.sh`, `.github/workflows/lock-watch.yml`
 - `runbooks/host-runner.md`, `runbooks/README.md`, `specs/design.md`
-- `images/android/gce/`
-- `infra/gcp/linux.env`, `gis.env`, `linux-gpu.env`, `3d-gpu.env`
+- `images/android/gce/` (Docker in m2, deleted in m5), `images/toolsets/android/`
+- `infra/gcp/linux.env`, `gis.env`, `linux-gpu.env`, `3d-gpu.env`, `android.env`
 - `.github/workflows/cloud-deploy.yml`, `.github/workflows/cloud-build.yml`
 - `tests/unit/` (hook, deploy, supervisor, fake_gcp, bake), `tests/sessions/`
 - `AGENTS.md`, `README.md`, `Makefile.md`, `specs/README.md`, `specs/gcp.md`,
@@ -165,7 +192,7 @@ Modifies:
 
 ## Execution
 
-Recommended: personal-plan-orchestrate, Opus high. Six PRs, each merge deploys, and
+Recommended: personal-plan-orchestrate, Opus high. Seven PRs, each merge deploys, and
 m1's results decide the later milestones (rule 2). No `[xdeep]`.
 Runner-up: this session, if the plan shrinks to m1 alone.
 Chosen: personal-plan-orchestrate, Opus high (2026-12-29).
@@ -180,6 +207,7 @@ Chosen: personal-plan-orchestrate, Opus high (2026-12-29).
 | 4 | - | `claude/curlew/pr4` | `main` | m2.s3 | `[check]` | - | |
 | 5 | - | `claude/curlew/pr5` | `main` | m3.s1-s3 | `[study]` | - | |
 | 6 | - | `claude/curlew/pr6` | `main` | m4.s1 | `[check]` | - | |
+| 7 | - | `claude/curlew/pr7` | `main` | m5.s1-s2 | `[study]` | - | |
 
 ## Done when
 
@@ -197,6 +225,8 @@ showed. A live deploy happens only on merge, so the session tests are steps.
 - PR 5: `make cloud-test` passes with a per-type zone, and a test fails if the reaper
   looks only in `project.env`'s zone.
 - PR 6: `git grep -n 'BACKEND=run\|job-spec'` returns nothing outside `specs/`.
+- PR 7: the pull request's `android` build boots the emulator under KVM in the
+  container, `images/android/gce` is gone, and `android-image-smoke` still passes.
 
 ## Decision log
 
@@ -212,7 +242,7 @@ None yet.
 
 ## Steps
 
-Bars: dogfoodable after m1, done after m4.
+Bars: dogfoodable after m1, done after m5.
 
 ### ⬜ m1 - A `linux` session on a VM runs Docker
 
@@ -285,7 +315,8 @@ Checks: `test_lock_watch`, `test_changed_targets`, `test_deploy`;
 #### ⬜ s2 - [exec] Docker on `android`
 
 `images/android/gce` installs the toolset and Docker Engine, with `ubuntu` in the
-`docker` group. The LXD image is left as it is.
+`docker` group. The LXD image is left as it is. m5 replaces this image, so keep it to
+those lines: it's there so `android` has Docker without waiting for m5.
 Checks: the three acceptance checks in `tests/sessions/android.md`.
 
 #### ⬜ s3 - [exec] Stack the images
@@ -331,6 +362,28 @@ announced a way for a session there to run Docker, stop and ask the Owner (Q1).
 Otherwise delete the job paths in the hook, deploy, supervisor and specs, and each
 type's `agent-<type>` and `agent-<type>-next` jobs by name: the deploy's prune skips a
 type that still has an env file.
+
+### ⬜ m5 - `android` is managed like `linux`
+
+#### ⬜ s1 - [deep] `android` as a container type, with a warm emulator
+
+`images/cloud/android/Dockerfile`, `FROM` `linux`, with the three Android toolsets and
+no snapshot at build (`AGENT_EMULATOR_SNAPSHOT=0`). The host image build runs the
+warm-up, and the boot service mounts its directory and passes `/dev/kvm`. Both are
+generic: a type with no warm-up script skips them.
+Checkpoint: the warm-up contract, and the emulator's start time on a VM.
+Checks: `test_host_boot`, `test_bake`; the pull request smoke boots the emulator.
+
+#### ⬜ s2 - [exec] Switch `android` and delete the native VM
+
+`android.env` takes the same keys as `linux.env`, plus nested virtualization. Delete
+`images/android/gce` and the native-image paths in the hook, deploy and
+`changed-targets.sh`. Rewrite [image-toolsets.md](image-toolsets.md)'s "`android` is
+not `linux` plus Android" section, which then describes the LXD image only.
+The switch happens when the deploy promotes the new image to `agent-android`, so a
+failed smoke leaves the native image serving, and the hook works with both until then.
+Checks: the start-time bar above in the deploy's smoke; `tests/sessions/android.md`
+after the merge.
 
 ## Open questions
 
