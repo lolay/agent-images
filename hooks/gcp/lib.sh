@@ -96,7 +96,7 @@ gcp_shell_variables() {
 # check: a condition on anything else (the time, the host) isn't chased.
 gcp_type_project_keys() {
 	local keys=() over runner key
-	# A read loop, not mapfile: this runs under the host's /bin/bash 3.2.
+	# A read loop, not mapfile: kept runnable under macOS's bash 3.2.
 	while IFS= read -r key; do keys+=("$key"); done < <(gcp_project_keys)
 	((${#keys[@]} > 0)) || return 0
 	for runner in "" "$1"; do
@@ -110,7 +110,7 @@ gcp_type_project_keys() {
 # keys the type's file sets, sourced over nothing (unset) or over project.env
 # (project, where only a changed value counts), with RUNNER_TYPE exported when
 # given. A subshell, so nothing leaks into the caller. Bash 3.2 syntax only (no
-# declare -A, [[ -v ]] or mapfile): the host's /bin/bash runs it.
+# declare -A, [[ -v ]] or mapfile), so it runs on a Mac.
 gcp_type_sets_keys() { (
 	# RUNNER_TYPE by an indirect name: spawn-runner sources this file and reads
 	# RUNNER_TYPE, and shellcheck would take a change here for one there (SC2031).
