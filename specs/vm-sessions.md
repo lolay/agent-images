@@ -1,6 +1,6 @@
 # Sessions on VMs, with Docker
 
-Status: draft, 2026-12-29. Next: the Owner's review. Owner: needed, approval.
+Status: approved 2026-12-29, not started. Owner: not needed.
 Run branch: `claude/curlew/plan`
 Root: none yet
 Handle: curlew
@@ -162,6 +162,7 @@ Modifies:
 Recommended: personal-plan-orchestrate, Opus high. Six PRs, each merge deploys, and
 m1's results decide the later milestones (rule 2). No `[xdeep]`.
 Runner-up: this session, if the plan shrinks to m1 alone.
+Chosen: personal-plan-orchestrate, Opus high (2026-12-29).
 
 ## PRs
 
@@ -307,11 +308,16 @@ Checks: `test_lock_watch`.
 
 #### ⬜ s1 - [exec] Remove the Cloud Run backend
 
-Delete the job paths in the hook, deploy, supervisor and specs, and the Cloud Run
+First read Cloud Run's release notes and container contract. If Google has shipped or
+announced a way for a session there to run Docker, stop and ask the Owner (Q1).
+Otherwise delete the job paths in the hook, deploy, supervisor and specs, and the Cloud Run
 jobs (the deploy's prune).
 
 ## Open questions
 
-- **Q1. Delete the Cloud Run backend once every type runs on VMs?** (a) Yes, as m4
-  (Recommended): one hook path, one deploy path, and Docker everywhere. (b) Keep
-  `linux` on Cloud Run for its faster start, with no Docker there.
+- **Q1. Delete the Cloud Run backend once every type runs on VMs?** Answered
+  (2026-12-29): yes, as m4, unless Google plans to allow access on Cloud Run that fixes
+  this. Nothing announced that day: the
+  [container contract](https://docs.cloud.google.com/run/docs/container-contract) has
+  no privileged mode and disables privilege escalation, and the previews (sandboxes,
+  instances) don't mention Docker.

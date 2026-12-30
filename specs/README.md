@@ -17,7 +17,7 @@ four are summaries.
 | [runner-claude-md.md](runner-claude-md.md) | Approved 2026-12-08, built on the branch | What the image's `~/.claude/CLAUDE.md` and hooks say: machine facts and the bucket rule, no workflow advice |
 | [claude-releases.md](claude-releases.md) | Research | How often Claude Code ships, and how fresh the images need to be |
 | [secrets.md](secrets.md) | Deferred | Why sessions get no secrets, and the designs to pick from if they need some |
-| [vm-sessions.md](vm-sessions.md) | Draft 2026-12-29 | Moving the Cloud Run types to a VM per session so sessions can run Docker |
+| [vm-sessions.md](vm-sessions.md) | Approved 2026-12-29, not started | Moving the Cloud Run types to a VM per session so sessions can run Docker |
 | [mac-hosts.md](mac-hosts.md) | Approved 2026-12-15, not started | Mac minis as headless run hosts, and opt-in telemetry for a capacity and usage dashboard by type |
 | [cursor.md](cursor.md) | Documented, not implemented | Running Cursor's agent instead of Claude, and where to restart if it comes back |
 
