@@ -13,8 +13,10 @@
 # agent-runner-claude also ensures at every start.
 set -Eeuo pipefail
 # set -e exits without a word when the failing command prints nothing, or when
-# $(...) caught what it printed, so name it. -E: functions have the trap too.
-trap 'printf "ensure-xcode: line %s: exit %s: %s\n" "$LINENO" "$?" "$BASH_COMMAND" >&2' ERR
+# $(...) caught what it printed, so name it. -E: functions have the trap too,
+# where $* is what the function was given. No line number: macOS's bash 3.2
+# gets $LINENO wrong here inside if and loop blocks.
+trap 'printf "ensure-xcode: exit %s: %s%s\n" "$?" "$BASH_COMMAND" "${FUNCNAME:+ (in $FUNCNAME $*)}" >&2' ERR
 
 : "${GUEST_USER:?}"
 
