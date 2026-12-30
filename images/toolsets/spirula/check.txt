@@ -1,0 +1,7 @@
+# Binary checks (toolset-checks.sh): label: command, which must exit 0; its first
+# line of output is the reported version. None needs a GPU; smoke.sh trains and
+# segments on it. There's no sm_ line: the binary carries SPIR-V, not CUDA code.
+spirula: spirula --version
+sam 2.1 weights: ls /opt/spirula/models/sam2.1_hiera_large_f16.ggml
+sam 3 weights: ls /opt/spirula/models/sam3-q4_0.ggml
+sam 3 license: head -n 1 /opt/spirula/models/SAM-LICENSE.txt

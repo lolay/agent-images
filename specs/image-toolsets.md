@@ -86,7 +86,9 @@ its helpers to them: `log`, `die`, `apt`, `apt_update`, `apt_entries`, `apt_list
 | `gis` | uv, and a pixi environment from conda-forge: GDAL, PDAL with python-pdal, QGIS with PyQGIS, rasterio, geopandas, shapely, pyproj, pystac-client, rioxarray, DuckDB with its spatial extension | Below |
 | `gpu` | GLVND's EGL and GLES, Vulkan's loader and vulkaninfo with Mesa's lavapipe, nvtop, ffmpeg (Ubuntu's, with NVENC), VirtualGL (its own release), vendor files pointing EGL and Vulkan at the driver Cloud Run mounts (`/usr/local/nvidia/lib64`), and `agent-cuda-probe`; CUDA's `PATH` and `CUDA_HOME` | The GPU types' last tools layer (m3): the CUDA toolkit comes with the base, the driver from the host, and this routes to it. Last rather than in the base while GPU rendering on Cloud Run is being worked out, so a change to it rebuilds only itself |
 | `display` | Xvfb (the entrypoint, or `agent-xvfb.service` on the VM types, starts it at `:99`, 1920x1080), Mesa's software OpenGL (llvmpipe), x11-utils, mesa-utils, ImageMagick for screenshots | A virtual display: headed browsers and desktop apps (QGIS) run and can be screenshotted without a GPU. apt-only, so baked in. GPU types add GPU rendering (VirtualGL, Vulkan) on top in m3 |
-| `3d` | COLMAP from source (a builder stage, CUDA for 8.9 and 12.0, headless), Blender (blender.org's build), exiftool, uv, and `/opt/3d`: a locked uv environment (`uv.lock`, Python 3.14) with PyTorch's CUDA 13.0 build, gsplat compiled for 8.9 and 12.0, Open3D, OpenCV, kornia, laspy | Below |
+| `3d` | COLMAP from source (a builder stage, CUDA for 8.9 and 12.0, headless), Blender (blender.org's build), exiftool, uv, and `/opt/3d`: a locked uv environment (`uv.lock`, Python 3.14) with PyTorch's CUDA 13.0 build, gsplat compiled for 8.9 and 12.0, Open3D, OpenCV, pillow-heif, PyAV, kornia, laspy | Below |
+| `spirula` | Spirula Studio's Linux release (one Vulkan binary) in `/opt/spirula`, with SAM 2.1 (Hiera-L) and SAM 3 weights and Meta's SAM License in `/opt/spirula/models` | Splat training, SfM and segmentation with no CUDA build. A 3D tool, so `3d-gpu` only. [Below](#spirula-splats-and-sam-through-vulkan) |
+| `torch` | `/opt/torch`: a locked uv environment (`uv.lock`, Python 3.14) with PyTorch's CUDA 13.0 build, transformers and pillow-heif, and SAM 2.1 (Hiera-L) and SAM 3.1 weights in `/opt/torch/models` | PyTorch and SAM for GPU work that isn't 3D. `3d-gpu` has PyTorch in `/opt/3d` instead. [Below](#torch-pytorch-and-sam-in-linux-gpu) |
 
 ## Types
 
@@ -95,8 +97,8 @@ its helpers to them: `log`, `die`, `apt`, `apt_update`, `apt_entries`, `apt_list
 | `linux` | `ubuntu:24.04` | core, native, node, python, go, rust, proto, terraform, jvm, browser, display |
 | `android` (LXD and Compute Engine) | Ubuntu 24.04 VM image | core, native, jvm, display, android, node, go, rust, android-go, android-rust |
 | `gis` | `ubuntu:24.04` | core, native, display, node, gis |
-| `linux-gpu` | `nvidia/cuda:13.0.x-devel-ubuntu24.04` | everything `linux` has (from `linux`'s own Dockerfile), then gpu |
-| `3d-gpu` | the same CUDA image | core, native, display, 3d, gpu |
+| `linux-gpu` | `nvidia/cuda:13.0.x-devel-ubuntu24.04` | everything `linux` has (from `linux`'s own Dockerfile), then torch, gpu |
+| `3d-gpu` | the same CUDA image | core, native, display, 3d, spirula, gpu |
 | `mac` | Cirrus macOS (Tart) | core (Brewfile only), then its own Brewfile: asccli, swiftformat, swiftlint, xcbeautify, xcodegen |
 
 Two patterns fall out of this:
@@ -126,7 +128,7 @@ newest stable at build time.
 | Claude Code | yes | yes | yes | yes | yes | yes |
 | C toolchain, cmake, ninja, pkg-config | yes | yes | yes | clang and make from Xcode (base) | yes | yes |
 | Native headers (OpenSSL, zlib, libffi, SQLite, libpq, and more) | yes | yes | yes | Xcode's SDK (base) | yes | yes |
-| Python | Homebrew's newest, with uv, ruff, pre-commit | conda-forge 3.14 (`/opt/gis`), with uv, ruff, pre-commit | 3.12 (base) | Xcode's (base) | as `linux` | pinned for PyTorch (`/opt/3d`), with uv |
+| Python | Homebrew's newest, with uv, ruff, pre-commit | conda-forge 3.14 (`/opt/gis`), with uv, ruff, pre-commit | 3.12 (base) | Xcode's (base) | pinned for PyTorch (`/opt/torch`), with uv, ruff, pre-commit | pinned for PyTorch (`/opt/3d`), with uv |
 | Node, pnpm | yes | yes | yes | no | yes | no |
 | Go | yes | no | yes | no | yes | no |
 | Rust (rustup stable, clippy, rustfmt) | yes | no | yes | no | yes | no |
@@ -142,7 +144,10 @@ newest stable at build time.
 | Display | Xvfb, llvmpipe | Xvfb, llvmpipe | Xvfb, llvmpipe | the VM's (base) | Xvfb, then GPU rendering (m3) | Xvfb, then GPU rendering (m3) |
 | GIS: QGIS, GDAL, PDAL, rasterio, geopandas, DuckDB spatial, STAC | no | yes | no | no | no | no |
 | CUDA toolkit | no | no | no | no | base | base |
-| 3D: Blender, COLMAP, PyTorch, gsplat, Open3D | no | no | no | no | no | yes |
+| 3D: Blender, COLMAP, gsplat, Open3D | no | no | no | no | no | yes |
+| PyTorch (CUDA), pillow-heif | no | no | no | no | yes (`/opt/torch`) | yes (`/opt/3d`) |
+| SAM 2.1 and SAM 3 with weights | no | no | no | no | yes (transformers) | yes (Spirula) |
+| Spirula Studio | no | no | no | no | no | yes |
 | Xcode with iOS and watchOS simulators, swiftformat, swiftlint, xcbeautify, xcodegen, asc | no | no | no | yes | no | no |
 
 A type without something can still get it: on `android` and `mac` with sudo or
@@ -277,19 +282,70 @@ pipelines run:
 - OpenCV (headless) for imagery; kornia for the same on the GPU.
 - laspy with lazrs, for NumPy access to LAS, LAZ and COPC alongside PDAL.
 - ffmpeg, for frames from capture video (from the `gpu` toolset, with NVENC).
-- Spirula Studio, proposed: a Gaussian splat trainer whose Linux release is one
-  Vulkan binary, so nothing has to be compiled for compute capability 12.0 (gsplat
-  does). It needs the Vulkan loader, libOpenGL and an NVIDIA ICD manifest when the
-  driver ships without one, and Vulkan working on Cloud Run GPUs, which the
-  `linux-gpu` test settles. gsplat stays as the scriptable library. Check its license
-  before the image redistributes the binary.
+- PyAV, for spatial video: its wheel carries FFmpeg 9.1, whose HEVC decoder reads
+  both views of MV-HEVC (`view_ids`, FFmpeg 7.1 and later), where Ubuntu's 6.1 reads
+  one. Checked 2026-12-24 on a two-view conformance stream.
+- Spirula Studio, a Gaussian splat trainer ([below](#spirula-splats-and-sam-through-vulkan)).
+  gsplat stays as the scriptable library.
 
 Left out, superseded: fiona (pyogrio is geopandas' default), rtree (shapely 2's
 STRtree), entwine's EPT (COPC through untwine). Code that still imports them can
 `pixi add` them.
 
-Vulkan runs on Cloud Run's GPUs (the `linux-gpu` test, 2026-11-13), so Spirula
-Studio can go in `3d-gpu`'s toolset; it waits only on the license check.
+### `spirula`: splats and SAM through Vulkan
+
+Decided 2026-12-24, for `3d-gpu`. Vulkan runs on Cloud Run's GPUs
+(the `linux-gpu` test, 2026-11-13).
+
+- **The Vulkan release, not a CUDA build for Blackwell.** The driver compiles the
+  binary's SPIR-V on the GPU the session has, so there's no `sm_120` to build or
+  check. Upstream recommends that backend and calls the CUDA one legacy; the CUDA
+  build also leaves out SfM and SAM by default. If a job ever needs CUDA, its
+  `TORCH_CUDA_ARCH_LIST` takes `12.0`, in a builder stage like COLMAP's.
+- **License.** Spirula is GPL-3.0, which allows redistributing the binary.
+- **SAM runs on the same runtime** (`spirula sam`), tracking included, from
+  sam3.cpp's converted weights. The two files are about 1.2 GB, fetched at one
+  revision and checked by SHA-256 in the toolset's `install.sh`. Meta gates its own
+  SAM 3 files behind a manual approval; the SAM License allows redistribution with a
+  copy of itself, so the license ships beside the weights. SAM 2.1 is Apache-2.0.
+  The lock watch doesn't move the weights.
+- **What the smoke gates.** Training, and one mask from each SAM, on the NVIDIA GPU.
+  SfM isn't in it: an earlier release's matching found no pairs on another
+  datacenter GPU, so the session test tries it and reports.
+
+### `torch`: PyTorch and SAM in `linux-gpu`
+
+Decided 2026-12-29 (owner): Spirula is a 3D tool, so it isn't in `linux-gpu`, and
+PyTorch belongs on both GPU types.
+
+- **Its own locked environment, first on PATH**, as `/opt/3d` is in `3d-gpu`, so
+  `python3` imports torch in both. It holds the same PyTorch as `/opt/3d`
+  (`test_torch_toolset.py` checks) and the same Python, 3.14: on 3.15 transformers
+  installs, but its `kernels` dependency doesn't load.
+- **SAM through transformers**, which runs both generations, so neither of Meta's
+  packages is needed. SAM 2.1 is Meta's own upload. For SAM 3 it is 3.1, from
+  Unsloth's ungated copy (bf16, with the SAM License): text prompts on images. It has
+  no tracker, so a text prompt is followed through a video by giving its boxes to
+  SAM 2.1.
+- **Size.** About 4.6 GB of environment and 2.6 GB of weights.
+
+### Bundled, fetched or left out
+
+Weights go in an image when its sessions use them often and they're a few gigabytes.
+Models of tens of gigabytes (an image editor such as Qwen-Image-Edit) stay a
+session's download: every cold start would pull them.
+
+Left out, 2026-12-24:
+
+| Tool | Why |
+| --- | --- |
+| Homebrew's ffmpeg, beside Ubuntu's | Even unlinked, its dependencies are linked: about 480 MB, and util-linux and a second `python3` ahead of Ubuntu's on PATH. PyAV covers it |
+| opencv-contrib | The main OpenCV package has detected ArUco and ChArUco boards since 4.7 |
+| The `sam2` and `sam3` Python packages | transformers runs both models. `sam3` needs NumPy under 2.4, which both environments are past, and PyPI's `sam2` isn't Meta's upload |
+| MapAnything, Depth Anything 3 | A `uv pip install` and a weights download on the PyTorch already in `/opt/3d`. Some of their weights are non-commercial, so pick the Apache-2.0 ones |
+| FoundationStereo | Its license is for research only |
+| three.js | A page loads it from a CDN |
+| gdown | Not wanted (owner) |
 
 ### `gis` on QGIS 4 or QGIS 3
 
