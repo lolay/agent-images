@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import REPO
+from support import REPO, git_env
 
 
 def run(cwd: Path, script: str) -> subprocess.CompletedProcess:
@@ -148,9 +148,9 @@ class CheckTypeTests(unittest.TestCase):
     """gcp_check_type: the one reader of the rules for what a type's env file may
     set (DEPLOY=false on compute, IMAGE_FAMILY, the project keys)."""
 
-    def check(self, env_dir: Path, type_: str) -> subprocess.CompletedProcess:
+    def check(self, env_dir: Path, type_: str, shell: str = "bash") -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["bash", "-c", f'set -euo pipefail; source "{REPO}/hooks/gcp/lib.sh"; gcp_check_type {type_}'],
+            [shell, "-c", f'set -euo pipefail; source "{REPO}/hooks/gcp/lib.sh"; gcp_check_type {type_}'],
             capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "AGENT_GCP_ENV_DIR": str(env_dir)},
         )
 
@@ -279,6 +279,24 @@ class CheckTypeTests(unittest.TestCase):
                 result = self.check(env_dir, type_)
                 self.assertEqual(result.returncode, 1)
                 self.assertTrue(result.stderr.startswith(f"{type_}: REGION is a project key"), result.stderr)
+
+    @unittest.skipUnless(Path("/bin/bash").exists(), "no /bin/bash")
+    def test_the_key_guard_works_under_the_system_bash(self):
+        # The same refusals as above, under the system's bash (3.2 on
+        # macOS), so a bash 4 construct is caught where CI's bash 5 hides it.
+        env_dir = self.fixture(
+            plain="REGION=us-east1\n",
+            conditional='if [[ "${REGION:-}" == r ]]; then REGION=us-east1; fi\n',
+            clean="BACKEND=run\n",
+        )
+        (env_dir / "project.env").write_text("PROJECT_ID=p\nREGION=r\n")
+        for type_ in ("plain", "conditional"):
+            with self.subTest(type=type_):
+                result = self.check(env_dir, type_, shell="/bin/bash")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertTrue(result.stderr.startswith(f"{type_}: REGION is a project key"), result.stderr)
+        result = self.check(env_dir, "clean", shell="/bin/bash")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_project_keys_are_what_project_env_sets_however_written(self):
         env_dir = self.fixture()
@@ -447,6 +465,55 @@ class GithubEnvTests(unittest.TestCase):
                 if "project.env" in line and not path_entry.match(line):
                     self.fail(f"{workflow.name}:{number} reads project.env itself; "
                               f"use scripts/cloud/github-env.sh: {line.strip()}")
+
+
+class Bash32CheckTests(unittest.TestCase):
+    """scripts/ci/bash32-check.sh over a copy of what it reads. These failures
+    show under any bash; CI's macOS job runs the script under the real 3.2."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        for part in ("scripts", "hooks", "infra", "images"):
+            shutil.copytree(REPO / part, self.repo / part, symlinks=True)
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "copy"]):
+            subprocess.run(["git", *args], cwd=self.repo, env=git_env(), check=True)
+
+    def check(self):
+        return subprocess.run(["bash", "scripts/ci/bash32-check.sh"], cwd=self.repo,
+                              capture_output=True, text=True, env=git_env(), timeout=120)
+
+    def edited(self, path, old, new):
+        file = self.repo / path
+        original = file.read_text()
+        self.assertIn(old, original)
+        file.write_text(original.replace(old, new, 1))
+        self.addCleanup(file.write_text, original)
+        result = self.check()
+        file.write_text(original)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        return result.stderr
+
+    def test_the_tree_passes(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_bash_4_builtin_in_a_mac_script_is_refused(self):
+        for path in ("scripts/runner-once.sh", "hooks/spawn-runner", "hooks/gcp/lib.sh"):
+            with self.subTest(path):
+                stderr = self.edited(path, "\n", "\nmapfile -t lines </dev/null\n")
+                self.assertIn(f"{path}:2:mapfile", stderr)
+
+    def test_the_mac_hook_is_parsed(self):
+        stderr = self.edited("hooks/spawn-runner", "\n", "\nfi\n")
+        self.assertIn("syntax error", stderr)
+
+    def test_a_key_guard_that_stopped_refusing_fails(self):
+        # What a missing builtin does: the key list comes back empty.
+        stderr = self.edited("hooks/gcp/lib.sh", 'keys+=("$key")', "no-such-builtin")
+        self.assertIn("did not refuse a project key", stderr)
 
 
 if __name__ == "__main__":
