@@ -280,9 +280,9 @@ class CheckTypeTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertTrue(result.stderr.startswith(f"{type_}: REGION is a project key"), result.stderr)
 
-    def test_the_library_stays_bash_3_2_where_the_mac_host_runs_it(self):
-        # make runner-install runs it under the host's /bin/bash 3.2 (the
-        # orchestrator scripts are #!/bin/bash): no bash 4 builtins or tests.
+    def test_the_library_stays_bash_3_2_so_it_runs_on_a_mac(self):
+        # Kept runnable under a Mac's /bin/bash 3.2 to try things there by hand:
+        # no bash 4 builtins or tests.
         text = "\n".join(
             line for line in (REPO / "hooks/gcp/lib.sh").read_text().splitlines() if not line.lstrip().startswith("#")
         )
@@ -293,7 +293,7 @@ class CheckTypeTests(unittest.TestCase):
 
     @unittest.skipUnless(Path("/bin/bash").exists(), "no /bin/bash")
     def test_the_key_guard_works_under_the_system_bash(self):
-        # The same refusals as above, run as the host runs them (bash 3.2 on
+        # The same refusals as above, under the system's bash (3.2 on
         # macOS), so a bash 4 construct is caught where CI's bash 5 hides it.
         env_dir = self.fixture(
             plain="REGION=us-east1\n",
