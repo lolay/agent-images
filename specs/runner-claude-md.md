@@ -61,8 +61,7 @@ Not planned: moving the file to Claude Code's managed policy path
 so nothing competes for the slot yet. Trigger: a user's setup script or seed writing
 `~/.claude/CLAUDE.md`, which would replace the machine facts. Also not planned: a
 guard test that fragments carry a gotcha (not mechanically checkable; the rule lives
-in `specs/image-toolsets.md`). Agerpoint/agent-images is out of scope: archive it if
-it runs no runners, otherwise rebase it onto lolay's `main` as a whole.
+in `specs/image-toolsets.md`).
 
 ## Shape
 

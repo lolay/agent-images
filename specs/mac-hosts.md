@@ -20,7 +20,7 @@ Before buying, measure. The Owner's goal (2026-12-08): a dashboard of self-hoste
 capacity by runner type over time (what's there, what's in use, what's backlogged),
 plus general usage tracking from the Claude client itself. It starts in the Owner's
 own (lolay) GCP project, with nothing installed on a host. It has three sources, each
-in a plain format, so Agerpoint can later send the same data to Datadog:
+in a plain format, so the same data can later go to Datadog or another backend:
 
 1. **Capacity lines.** Every orchestrator writes one line per type each minute to
    Cloud Logging: capacity, busy, standby, backlog (sessions queued with no slot),

@@ -18,8 +18,8 @@ each orchestrator starts those executions or VMs.
 The order of work: `linux` first and tested, then `gis` and `android`, then the GPU
 types (`linux-gpu`, `3d-gpu`), at which point the orchestrator VM moves to
 `e2-small`. Terraform for the first step needs everything below except the GPU
-quota; the Compute Engine pieces are for `android`, the second step. Nothing from Agerpoint is involved: this
-is a personal (`lolay`) project.
+quota; the Compute Engine pieces are for `android`, the second step. This is a personal
+(`lolay`) project.
 
 ## The split
 
