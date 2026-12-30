@@ -1,0 +1,10 @@
+# Binary checks (toolset-checks.sh): label: command, which must exit 0; its first
+# line of output is the reported version. None needs a GPU; smoke.sh runs both
+# models on it.
+python3: python3 --version
+torch: python3 -c 'import torch; print(torch.__version__, "cuda", torch.version.cuda)'
+transformers: python3 -c 'import transformers as t; t.Sam2Model, t.Sam3Model; print(t.__version__)'
+pillow-heif: python3 -c 'import pillow_heif; print(pillow_heif.__version__)'
+sam 2.1 weights: ls /opt/torch/models/sam2.1/model.safetensors
+sam 3.1 weights: ls /opt/torch/models/sam3.1/model.safetensors
+sam 3.1 license: head -n 1 /opt/torch/models/sam3.1/LICENSE

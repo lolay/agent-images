@@ -34,6 +34,22 @@ counts toward the two-VM limit, so with both slots busy it can't start. On the L
 the build VM wants `BUILD_MEMORY_GB` (16) on top of the runners' 24 GB each, which
 leaves a 64 GB host no headroom.
 
+### Several hosts
+
+With more than one Mac, rebuild one host at a time, so the pool loses only that host's
+two slots and the rest keep taking sessions. On each host in turn:
+
+```fish
+make runner-uninstall
+make build
+make runner-install
+make runner-status         # healthy before you start the next host
+make image-prune           # drops the older cached base images (about 80 GB each)
+```
+
+Start the next host once `make runner-status` shows this one's orchestrator and VMs
+healthy.
+
 ## Roll out without a gap
 
 On a host with room for the build VM, or with a separate build host, build while the

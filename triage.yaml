@@ -87,6 +87,21 @@ default:
           contains: FileVault is Off
           severity: info
           hint: "# either is fine; runbooks/mac-host.md \"After a host restart\" covers the two options"
+    # A headless host (runbooks/mac-host.md "Headless host (Mac mini)") must neither
+    # sleep nor stay off after a power cut. Warnings, not errors: a laptop host (the
+    # MacBook) can't keep autorestart, and a laptop on battery sleeps by design.
+    - group: Power
+      items:
+        - command: sh -c "pmset -g | grep -Eq '^[[:space:]]*sleep[[:space:]]+0([[:space:]]|$)'"
+          label: host never sleeps (pmset sleep 0)
+          platform: macos
+          severity: warn
+          hint: "sudo pmset -a sleep 0 displaysleep 0 disksleep 0 autorestart 1 womp 1"
+        - command: sh -c "pmset -g | grep -Eq '^[[:space:]]*autorestart[[:space:]]+1([[:space:]]|$)'"
+          label: host restarts after a power cut (pmset autorestart 1)
+          platform: macos
+          severity: warn
+          hint: "sudo pmset -a sleep 0 displaysleep 0 disksleep 0 autorestart 1 womp 1"
 
 build:
   extends: [host]

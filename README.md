@@ -53,3 +53,8 @@ with `linux` is in [specs/anthropic-cloud.md](specs/anthropic-cloud.md).
 
 The agent is chosen per VM with `AGENT=` in `vms/<vm>.env`; today that's `claude`.
 Cursor is researched but not implemented ([specs/cursor.md](specs/cursor.md)).
+
+## License
+
+[Apache 2.0](LICENSE), copyright 2026 Lolay, Inc. It covers the files in this repo, not
+the software the images install, which keeps its own licenses.
